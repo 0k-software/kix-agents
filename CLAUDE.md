@@ -101,7 +101,7 @@ make check     # prettier --check .  (the formatting gate)
 make test      # scripts/test-*.sh — rebase hook recorder, project-code,
                # preflight-checks, bead diff + session mark hook,
                # title hook, autocommit hook guards, kix-chonk,
-               # no-bd-create-parent hook matcher,
+               # no-bd-create-parent hook matcher, setup.sh --update,
                # all at once, each under its own sentinel GIT_DIR, by
                # scripts/test-git-env.sh
 make all       # autofix && check
@@ -232,12 +232,13 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   `claude-code/bin/kix-chonk`, `claude-code/hooks/title-first-prompt.sh`,
   `claude-code/hooks/bead-session-mark.sh`, `claude-code/hooks/autocommit.sh`,
   `claude-code/hooks/diff-link-gate.sh`,
-  `claude-code/hooks/no-bd-create-parent.sh`, a `scripts/test-*.sh` or the
-  `Makefile` is staged. The condition matters: the suite runs real rebases, and
-  this hook runs once per commit during a rebase, so gating every commit on it
-  would slow every rebase in this repo. CI runs `make test` unconditionally,
-  which covers both an unrelated commit that breaks it and a `--no-verify`
-  bypass. This gate is local to kix-agents and deliberately absent from
+  `claude-code/hooks/no-bd-create-parent.sh`,
+  `claude-code/skills/setup/setup.sh`, a `scripts/test-*.sh` or the `Makefile`
+  is staged. The condition matters: the suite runs real rebases, and this hook
+  runs once per commit during a rebase, so gating every commit on it would slow
+  every rebase in this repo. CI runs `make test` unconditionally, which covers
+  both an unrelated commit that breaks it and a `--no-verify` bypass. This gate
+  is local to kix-agents and deliberately absent from
   `claude-code/skills/setup/assets/pre-commit`, the hook shipped to other repos
   — they have no such tests. Git exports `GIT_DIR`/`GIT_INDEX_FILE` to the
   hook, so a suite's throwaway `git init` would hit the real repo (kxa-6df: it

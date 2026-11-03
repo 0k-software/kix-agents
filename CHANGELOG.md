@@ -18,6 +18,12 @@ The format is based on
   `preflight-checks --diff-html` then prints a `chonk-url` row, and the diff
   page leaves the commits to Chonk: it shows only the bead changes, and isn't
   written when there are none.
+- `/kix:update` brings a repo that already has Kix up to the current tooling:
+  it reruns `setup.sh`'s idempotent steps (`setup.sh --update`) — Prettier
+  gate, pre-commit hook, `.kix/hooks/` scripts, Codex block,
+  `.claude/settings.json` hook entries — on a `kix/update` branch and offers
+  `/kix:ship`. First install (`bd init`, the `CLAUDE.md` section, the PR) stays
+  with `/kix:setup`, and `--update` refuses a repo without Kix.
 
 ### Changed
 
