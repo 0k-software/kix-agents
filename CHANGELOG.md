@@ -113,6 +113,10 @@ The format is based on
 
 ### Changed
 
+- The pre-commit hook shipped by `kix:setup` runs Prettier once, not twice
+  (kxa-jit): a failed `make autofix` stops the commit, and `make check-prime`
+  replaces the `make check` after it — about 1.5 s off every commit. A failing
+  PRIME.md stamp check now stops the commit too.
 - Main moving on no longer asks for a review (kxa-xsh). A rebase that carries
   every commit over with its patch unchanged keeps preflight's checks fresh;
   only a commit a conflict resolution rewrote stales them. Ship's gate and a

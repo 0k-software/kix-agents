@@ -24,9 +24,9 @@ fi
 # --- END BEADS INTEGRATION v1.0.3 ---
 
 # --- Prettier formatting gate (kix) ---
-# Reject a dirty tree, then autofix + re-stage + verify formatting. The beads
-# section above is a no-op when `bd` isn't installed, so this hook works the
-# same in repos that don't use beads.
+# Reject a dirty tree, then autofix + re-stage + check the PRIME.md stamp. The
+# beads section above is a no-op when `bd` isn't installed, so this hook works
+# the same in repos that don't use beads.
 if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
   echo "Commit rejected: there are unstaged or untracked changes."
   echo "Stage everything or stash before committing."
@@ -39,9 +39,14 @@ if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; t
   exit 1
 fi
 
-make autofix
+# A failed autofix (a file Prettier cannot parse) stops the commit; past it the
+# tree is formatted, so a second Prettier pass (`make check`) would add nothing.
+make autofix || {
+  echo "Commit rejected: make autofix failed."
+  exit 1
+}
 git add .
-make check
+make check-prime || exit 1
 
 # --- Shell tests (kix-agents only) ---
 # `make test` runs real rebases, so it costs seconds, and this hook runs once

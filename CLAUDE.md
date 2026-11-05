@@ -223,11 +223,12 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   `claude-code/skills/setup/assets/beads/PRIME.md` — edit both.
 - **Pre-commit hook.** `.beads/hooks/pre-commit` is the single hook — beads' DB
   → JSONL sync (managed section, between the `BEGIN/END BEADS INTEGRATION`
-  markers), then the Prettier gate (reject-if-dirty → `make autofix` → re-stage
-  → `make check`), then `make test` **only when**
-  `claude-code/skills/rebase/time-hook.sh`, `claude-code/bin/project-code`,
-  `claude-code/bin/preflight-checks`, `claude-code/bin/kix-chonk`,
-  `claude-code/hooks/title-first-prompt.sh`,
+  markers), then the Prettier gate (reject-if-dirty → `make autofix`, which
+  stops the commit when it fails → re-stage → `make check-prime`; a second
+  Prettier pass after autofix would add nothing), then `make test` **only
+  when** `claude-code/skills/rebase/time-hook.sh`,
+  `claude-code/bin/project-code`, `claude-code/bin/preflight-checks`,
+  `claude-code/bin/kix-chonk`, `claude-code/hooks/title-first-prompt.sh`,
   `claude-code/hooks/bead-session-mark.sh`, `claude-code/hooks/autocommit.sh`,
   `claude-code/hooks/diff-link-gate.sh`,
   `claude-code/hooks/no-bd-create-parent.sh`, a `scripts/test-*.sh` or the
