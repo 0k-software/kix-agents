@@ -55,11 +55,36 @@ check() {
 
 have_beads() { command -v bd >/dev/null 2>&1 && command -v dolt >/dev/null 2>&1; }
 
-# A beads DB in the current repo with two issues; ids in $A and $B.
+# A beads DB in the current repo with two issues; ids in $A and $B. `bd init`
+# costs seconds, so it runs once, into a template origin + clone built like
+# setup's; each case swaps its own origin and clone for a copy of the template,
+# with the template's absolute paths repointed at the case's.
+tmpl=
+make_template() {
+  tmpl=$(mktemp -d)
+  git_q init -q --bare -b main "$tmpl/origin.git"
+  git_q clone -q "$tmpl/origin.git" "$tmpl/repo"
+  (
+    cd "$tmpl/repo" || exit 1
+    git_q commit -q --allow-empty -m init
+    git_q push -q origin HEAD:main
+    bd init --prefix t --quiet --sandbox >/dev/null 2>&1 || exit 1
+    bd --sandbox create --title A --type task --silent 2>/dev/null >"$tmpl/A"
+    bd --sandbox create --title B --type task --silent 2>/dev/null >"$tmpl/B"
+  )
+}
 setup_beads() {
-  bd init --prefix t --quiet --sandbox >/dev/null 2>&1 || return 1
-  A=$(bd --sandbox create --title A --type task --silent 2>/dev/null)
-  B=$(bd --sandbox create --title B --type task --silent 2>/dev/null)
+  [ -n "$tmpl" ] || make_template || return 1
+  cd / || exit 1
+  rm -rf "$work/origin.git" "$work/repo"
+  cp -R "$tmpl/origin.git" "$tmpl/repo" "$work/"
+  cd "$work/repo" || exit 1
+  git remote set-url origin "$work/origin.git"
+  git config core.hooksPath "$work/repo/.beads/hooks"
+  TMPL=$tmpl WORK=$work perl -pi -e 's{\Q$ENV{TMPL}/}{$ENV{WORK}/}g' \
+    .beads/config.yaml .beads/embeddeddolt/t/.dolt/repo_state.json
+  A=$(cat "$tmpl/A")
+  B=$(cat "$tmpl/B")
   [ -n "$A" ] && [ -n "$B" ]
 }
 
@@ -648,6 +673,8 @@ gate "$work/t.jsonl"
 check "blocks, blocks, lets through" "$first/$second/$?" "2/2/0"
 check "record cleared" "$([ -e "$store/diff-page" ] && echo yes || echo no)" "no"
 teardown
+
+[ -z "$tmpl" ] || rm -rf "$tmpl"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)"
