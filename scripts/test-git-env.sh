@@ -30,43 +30,61 @@ fi
 tmproot=$(mktemp -d)
 trap 'rm -rf "$tmproot"' EXIT
 
-sentinel="$tmproot/sentinel"
+# Every suite gets its own sentinel and runs at once with the others; the
+# sentinels keep one suite's stray write from showing up as another's.
 # No sentinel means empty snapshots that always match: fail instead.
-{
-  git init -q -b main "$sentinel" &&
-    git -C "$sentinel" config user.email sentinel@example.invalid &&
-    git -C "$sentinel" config user.name sentinel &&
-    echo sentinel >"$sentinel/file" &&
-    git -C "$sentinel" add file &&
-    git -C "$sentinel" -c commit.gpgsign=false commit -q -m sentinel
-} || {
-  echo "FAIL: could not build the sentinel repo"
-  exit 1
+make_sentinel() {
+  git init -q -b main "$1" &&
+    git -C "$1" config user.email sentinel@example.invalid &&
+    git -C "$1" config user.name sentinel &&
+    echo sentinel >"$1/file" &&
+    git -C "$1" add file &&
+    git -C "$1" -c commit.gpgsign=false commit -q -m sentinel
 }
 
-# Every file in the repo and its .git, with its content hash.
-snapshot() { (cd "$sentinel" && find . -type f -exec shasum {} + | sort -k2); }
-before=$(snapshot)
+# Every file in a repo and its .git, with its content hash.
+snapshot() { (cd "$1" && find . -type f -exec shasum {} + | sort -k2); }
 
-failures=0
-for s in "${suites[@]}"; do
+for i in "${!suites[@]}"; do
+  sentinel="$tmproot/$i/sentinel"
+  make_sentinel "$sentinel" || {
+    echo "FAIL: could not build the sentinel repo"
+    exit 1
+  }
+  snapshot "$sentinel" >"$tmproot/$i/before"
+done
+
+for i in "${!suites[@]}"; do
+  s=${suites[$i]}
+  sentinel="$tmproot/$i/sentinel"
   case $(head -n1 "$s") in *bash*) sh=bash ;; *) sh=sh ;; esac
+  (
+    GIT_DIR="$sentinel/.git" GIT_WORK_TREE="$sentinel" \
+      GIT_INDEX_FILE="$sentinel/.git/index" "$sh" "$s" </dev/null
+    echo $? >"$tmproot/$i/rc"
+  ) >"$tmproot/$i/out" 2>&1 &
+done
+wait
+
+# Reported in suite order, each suite's output in one piece.
+failures=0
+for i in "${!suites[@]}"; do
+  s=${suites[$i]}
+  sentinel="$tmproot/$i/sentinel"
   echo "== $s (GIT_DIR=sentinel)"
-  if GIT_DIR="$sentinel/.git" GIT_WORK_TREE="$sentinel" \
-    GIT_INDEX_FILE="$sentinel/.git/index" "$sh" "$s"; then
+  cat "$tmproot/$i/out"
+  if [ "$(cat "$tmproot/$i/rc" 2>/dev/null)" = 0 ]; then
     echo "  ok: $s passes"
   else
     echo "  FAIL: $s fails"
     failures=$((failures + 1))
   fi
-  after=$(snapshot)
-  if [ "$after" = "$before" ]; then
+  if snapshot "$sentinel" | cmp -s - "$tmproot/$i/before"; then
     echo "  ok: $s leaves the sentinel repo untouched"
   else
     echo "  FAIL: $s wrote to the repo in GIT_DIR:"
-    diff <(echo "$before") <(echo "$after") | sed 's/^/    /'
+    diff "$tmproot/$i/before" <(snapshot "$sentinel") | sed 's/^/    /'
     failures=$((failures + 1))
-    before=$after
   fi
 done
 
