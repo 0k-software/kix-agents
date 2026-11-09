@@ -173,12 +173,14 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   records the beads DB's start mark for `preflight-checks diff`),
   `diff-link-gate.sh` (Stop, holds back the turn's end — a question included,
   since the skills ask in plain text — until a changed verdict's diff page is
-  linked (its shared-folder url, else an Artifact), at most twice) and
+  linked (its shared-folder url, else an Artifact), at most twice),
   `allow-remote-control-off.sh` (PreToolUse, lets `kix:close` turn Remote
-  Control off without a prompt). `autocommit.sh` sits beside them but is not in
-  `hooks.json`: a per-project Stop hook that blocks the turn's end until the
-  agent commits its work in one Bash call (`git add -A && git commit`), wired
-  per repo (kxa-6ei.4).
+  Control off without a prompt) and `no-bd-create-parent.sh` (PreToolUse on
+  Bash, denies `bd create --parent`: children get a plain `--id` and a
+  `bd dep add <id> <epic> -t parent-child`). `autocommit.sh` sits beside them
+  but is not in `hooks.json`: a per-project Stop hook that blocks the turn's
+  end until the agent commits its work in one Bash call
+  (`git add -A && git commit`), wired per repo (kxa-6ei.4).
 - `claude-code/templates/*.md` — orphaned body templates from removed creation
   skills; not consumed by anything today
 - `docs/kix/<bd-id>/spec.md` — long-form specs for non-trivial epics tracked in
@@ -226,7 +228,8 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   `claude-code/bin/preflight-checks`, `claude-code/bin/kix-chonk`,
   `claude-code/hooks/title-first-prompt.sh`,
   `claude-code/hooks/bead-session-mark.sh`, `claude-code/hooks/autocommit.sh`,
-  `claude-code/hooks/diff-link-gate.sh`, a `scripts/test-*.sh` or the
+  `claude-code/hooks/diff-link-gate.sh`,
+  `claude-code/hooks/no-bd-create-parent.sh`, a `scripts/test-*.sh` or the
   `Makefile` is staged. The condition matters: the suite runs real rebases, and
   this hook runs once per commit during a rebase, so gating every commit on it
   would slow every rebase in this repo. CI runs `make test` unconditionally,

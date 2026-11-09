@@ -39,6 +39,12 @@ The format is based on
 
 ### Added
 
+- A PreToolUse hook blocks `bd create --parent` (kxa-13c): bd 1.2.2 gives such
+  a child a dotted id, copies the parent's labels (`epic` included) and keeps
+  listing it under that parent after it is detached. The deny tells the agent
+  to create with `--id <prefix>-<x>` and link with
+  `bd dep add <prefix>-<x> <epic> -t parent-child`. `kix:preflight`'s Create
+  task and the shipped `PRIME.md` now use that form.
 - `kix:preflight` is faster (kxa-4z5): `preflight-checks start` prints a brief
   — the rows, then each stale check's instructions and the data it needs
   (range, bead criteria, checkbox candidates, bd updates, prompts since its

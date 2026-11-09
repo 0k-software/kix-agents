@@ -350,8 +350,12 @@ its rule names:
     <relation>) && preflight-checks resolve <id> deferred "$t" && echo "$t"
   ```
 
-  `<relation>` is `--parent=<id>` when the current work is an epic, otherwise
-  `--deps=discovered-from:<id>`; leave it out when there is none. When the
+  `<relation>` is `--deps=discovered-from:<id>` when there is current work;
+  leave it out when there is none. When the current work is an epic, the task
+  is its child instead: no `<relation>`, add `--id=<prefix>-<x>` (the epic's
+  prefix and a short random suffix not yet taken) and run
+  `bd dep add "$t" <id> -t parent-child` before `preflight-checks resolve`.
+  Never `--parent`: bd gives it a dotted id and a hook blocks it. When the
   finding is a checklist item, mark it `[-]` with `→ task created: <task id>`
   at its end and commit that edit (one commit).
 

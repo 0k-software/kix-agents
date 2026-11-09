@@ -42,9 +42,9 @@ wrote), then `bd show <id>` each. For each item, a finding for anything below:
 - **Well-formed** — an imperative title that says what gets done; a description
   with why it exists and what to do, enough for a session that never saw this
   conversation; a real type and priority; acceptance criteria when it is more
-  than a one-liner; `--parent` or deps where the conversation or the tracker
-  puts it (an epic it belongs under, what blocks it); what the user actually
-  said, not a narrower or broader version of it.
+  than a one-liner; a parent-child dep or blocking deps where the conversation
+  or the tracker puts it (an epic it belongs under, what blocks it); what the
+  user actually said, not a narrower or broader version of it.
 - **Related** — search the tracker for it the same way as above (its files,
   feature, names and terms): a duplicate or near-duplicate (merge, or close one
   as a duplicate), an item it overlaps, an epic it belongs under, an item it

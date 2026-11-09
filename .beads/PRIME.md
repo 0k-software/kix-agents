@@ -62,8 +62,10 @@ merge lands on main. Work committed straight to main closes right away.
   New issue
   - Priority: 0-4 or P0-P4 (0=critical, 2=medium, 4=backlog). NOT
     "high"/"medium"/"low"
-- `bd create ... --parent=<id>` - Hierarchical child (task under epic, subtask
-  under task; inherits parent labels)
+- `bd create --id <prefix>-<x> ...` then
+  `bd dep add <prefix>-<x> <parent> -t parent-child` - Child under an epic or
+  task. Never `bd create --parent`: it gives a dotted id that stays listed
+  under that parent after detaching (a kix hook blocks it)
 - `bd update <id> --claim` - Claim work
 - `bd update <id> --assignee=username` - Assign to someone
 - `bd update <id> --title/--description/--notes/--design` - Update fields inline
