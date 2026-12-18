@@ -13,6 +13,8 @@ The format is based on
   when Chonk is set up (kxa-jhey): Chonk.app's `chonk-cli`, `katapult` on PATH
   and the small URL handler app `kix-chonk install` builds in `~/Applications`
   (it owns `kix-chonk://` and runs `chonk-cli review`; no Hammerspoon needed).
+  A repo outside your trusted folders (`KIX_CHONK_ROOTS`, default
+  `~/Developer`) asks before it opens, since any web page can fire the link.
   `preflight-checks --diff-html` then prints a `chonk-url` row, and the diff
   page leaves the commits to Chonk: it shows only the bead changes, and isn't
   written when there are none.

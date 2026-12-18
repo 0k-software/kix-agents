@@ -26,6 +26,7 @@ work=$(mktemp -d)
 work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 export KIX_CHONK_CLI="$work/chonk-cli" KIX_CHONK_APP="$work/Kix Chonk.app" KIX_CHONK_NO_REGISTER=1
+export KIX_CHONK_ROOTS="$work" XDG_CONFIG_HOME="$work/xdg"
 printf '#!/bin/sh\necho "$@" >>"%s/cli.log"\n' "$work" >"$KIX_CHONK_CLI" && chmod +x "$KIX_CHONK_CLI"
 repo="$work/my repo & 'q'"
 git -c init.defaultBranch=main init -q "$repo"
@@ -54,6 +55,33 @@ for bad in "https://x.test/?path=$(printf '%s' "${uri#*=}")" \
   check "refused: $bad" "$?" "1"
 done
 check "chonk-cli never ran" "$(wc -c <"$work/cli.log" | tr -d ' ')" "0"
+
+echo "open: outside the trusted roots, only with --confirmed"
+mkdir -p "$work/elsewhere" && other="$work/elsewhere/repo"
+git -c init.defaultBranch=main init -q "$other"
+: >"$work/cli.log"
+err=$(KIX_CHONK_ROOTS="$work/elsewhere/none:$repo" "$BIN" open "$("$BIN" uri "$other")" 2>&1 >/dev/null)
+check "outside: exit 3" "$(KIX_CHONK_ROOTS="$repo" "$BIN" open "$("$BIN" uri "$other")" 2>/dev/null; echo $?)" "3"
+check "outside: path on stderr" "$err" "$other"
+check "outside: chonk-cli didn't run" "$(wc -c <"$work/cli.log" | tr -d ' ')" "0"
+KIX_CHONK_ROOTS="$repo" "$BIN" open --confirmed "$("$BIN" uri "$other")"
+check "--confirmed: runs" "$?/$(cat "$work/cli.log")" "0/review $other"
+: >"$work/cli.log"
+KIX_CHONK_ROOTS="$work/nope:$work/elsewhere" "$BIN" open "$("$BIN" uri "$other")"
+check "second root: runs" "$?/$(cat "$work/cli.log")" "0/review $other"
+: >"$work/cli.log"
+KIX_CHONK_ROOTS="$work/else" "$BIN" open "$("$BIN" uri "$other")" 2>/dev/null
+check "a prefix that isn't a folder of it: asks" "$?" "3"
+mkdir -p "$work/xdg/kix" && printf 'KIX_CHONK_ROOTS=%s' "$work/elsewhere" >"$work/xdg/kix/config"
+env -u KIX_CHONK_ROOTS "$BIN" open "$("$BIN" uri "$other")"
+check "roots from kix's config" "$?/$(cat "$work/cli.log")" "0/review $other"
+: >"$work/cli.log"
+rm -f "$work/xdg/kix/config"
+env -u KIX_CHONK_ROOTS HOME="$work/home" "$BIN" open "$("$BIN" uri "$other")" 2>/dev/null
+check "default root ~/Developer: asks" "$?" "3"
+mkdir -p "$work/home" && ln -s "$work/elsewhere" "$work/home/Developer"
+env -u KIX_CHONK_ROOTS HOME="$work/home" "$BIN" open "$("$BIN" uri "$other")"
+check "default root through a symlink: runs" "$?/$(cat "$work/cli.log")" "0/review $other"
 
 echo "ready: chonk-cli and the app"
 check "no app" "$("$BIN" ready; echo $?)" "1"

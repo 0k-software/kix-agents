@@ -16,12 +16,21 @@ Usage: kix-chonk install     build and register the URL handler app
        kix-chonk ready       exit 0 when Chonk links work here: chonk-cli is
                              executable and the handler app is installed
        kix-chonk uri <path>  print the kix-chonk:// URI that opens <path>
-       kix-chonk open <uri>  what the app runs: open a kix-chonk://review
-                             URI's work tree in Chonk
+       kix-chonk open [--confirmed] <uri>
+                             what the app runs: open a kix-chonk://review
+                             URI's work tree in Chonk. A work tree outside
+                             the trusted roots exits 3, its path on stderr,
+                             and the app asks before it reruns with
+                             --confirmed
 
 The URI is kix-chonk://review?path=<path>, every byte of the path
 percent-escaped. `open` only takes that form, and only a path that is the
-top level of a git work tree.
+top level of a git work tree. Any web page can fire such a link, and Chonk
+runs git in the repo, so a repo outside the trusted roots needs a yes first.
+
+KIX_CHONK_ROOTS  the trusted roots, ":"-separated (default ~/Developer); from
+               the environment, else from KIX_CHONK_ROOTS= in
+               ${XDG_CONFIG_HOME:-~/.config}/kix/config
 
 KIX_CHONK_APP  the handler app (default ~/Applications/Kix Chonk.app)
 KIX_CHONK_CLI  chonk-cli (default /Applications/Chonk.app/Contents/MacOS/chonk-cli)
@@ -46,8 +55,37 @@ cmd_uri() {
   printf '%s://review?path=%s\n' "$scheme" "$(encode "$1")"
 }
 
+# The trusted roots, one per line, physical paths; a leading ~ is $HOME.
+roots() {
+  local conf=${XDG_CONFIG_HOME:-$HOME/.config}/kix/config key value list=${KIX_CHONK_ROOTS-} r
+  if [ -z "$list" ] && [ -f "$conf" ]; then
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+      [ "$key" != KIX_CHONK_ROOTS ] || list=$value
+    done <"$conf"
+  fi
+  [ -n "$list" ] || list="$HOME/Developer"
+  printf '%s\n' "$list" | tr ':' '\n' | while IFS= read -r r; do
+    case $r in "~") r=$HOME ;; "~"/*) r=$HOME/${r#"~/"} ;; esac
+    [ -n "$r" ] && [ -d "$r" ] && (cd "$r" && pwd -P)
+  done
+}
+
+# True when physical path $1 is a trusted root or inside one.
+trusted() {
+  local r
+  while IFS= read -r r; do
+    case $1 in "$r" | "$r"/*) return 0 ;; esac
+  done < <(roots)
+  return 1
+}
+
 cmd_open() {
-  local uri=${1-} enc path top
+  local confirmed=0 uri enc path top real
+  [ "${1-}" != --confirmed ] || {
+    confirmed=1
+    shift
+  }
+  uri=${1-}
   enc=${uri#"$scheme://review?path="}
   [ "$enc" != "$uri" ] || die "not a $scheme://review URI: $uri"
   # Only what `uri` writes: %XX pairs, nothing else to interpret.
@@ -55,8 +93,13 @@ cmd_open() {
   path=$(printf '%b' "$(printf '%s' "$enc" | sed 's/%/\\x/g')")
   [ -d "$path" ] || die "no such folder: $path"
   top=$(cd "$path" && git rev-parse --show-toplevel 2>/dev/null) || die "not a git work tree: $path"
-  [ "$top" = "$(cd "$path" && pwd -P)" ] || [ "$top" = "$path" ] || die "not a work tree's top level: $path"
+  real=$(cd "$path" && pwd -P)
+  [ "$top" = "$real" ] || [ "$top" = "$path" ] || die "not a work tree's top level: $path"
   [ -x "$cli" ] || die "chonk-cli not found at $cli"
+  if [ "$confirmed" = 0 ] && ! trusted "$real"; then
+    echo "$path" >&2
+    exit 3
+  fi
   "$cli" review "$path"
 }
 
@@ -82,11 +125,25 @@ cmd_install() {
   # plugin moves or updates.
   cat >"$tmp/handler.applescript" <<'APPLESCRIPT'
 on open location theURL
-	set script_path to POSIX path of (path to me) & "Contents/Resources/kix-chonk"
+	set cmd to "PATH=/usr/bin:/bin:/usr/sbin:/sbin " & quoted form of (POSIX path of (path to me) & "Contents/Resources/kix-chonk") & " open "
 	try
-		do shell script "PATH=/usr/bin:/bin:/usr/sbin:/sbin " & quoted form of script_path & " open " & quoted form of theURL
-	on error errMsg
-		display alert "Kix Chonk" message errMsg as critical
+		do shell script cmd & quoted form of theURL
+	on error errMsg number errNum
+		if errNum is 3 then
+			-- Outside the trusted roots: a link from anywhere could have sent it.
+			try
+				display dialog "A link asks to open this repository in Chonk:" & return & return & errMsg & return & return & "It is outside your trusted folders (KIX_CHONK_ROOTS). Open it only if you started this review." buttons {"Cancel", "Open"} default button "Cancel" cancel button "Cancel" with title "Kix Chonk" with icon caution
+			on error number -128
+				return
+			end try
+			try
+				do shell script cmd & "--confirmed " & quoted form of theURL
+			on error errMsg2
+				display alert "Kix Chonk" message errMsg2 as critical
+			end try
+		else
+			display alert "Kix Chonk" message errMsg as critical
+		end if
 	end try
 end open location
 APPLESCRIPT
@@ -127,7 +184,7 @@ install) cmd_install ;;
 uninstall) cmd_uninstall ;;
 ready) cmd_ready ;;
 uri) cmd_uri "${2-}" ;;
-open) cmd_open "${2-}" ;;
+open) shift && cmd_open "$@" ;;
 -h | --help) usage ;;
 *) usage >&2 && exit 1 ;;
 esac
