@@ -46,7 +46,8 @@ name without `origin/`.
    to ship an empty range.
 
 2. **Confirm.** Show the branch diff from `<base>` the way `kix:preflight`'s
-   _Showing the diff_ says — the compare link in the reply, never in the
+   _Showing the diff_ says — the Chonk link first when preflight's rows had a
+   `chonk-url` (its _Chonk_), then the compare link, in the reply, never in the
    question — then ask in plain text at the end of the reply, never
    AskUserQuestion, the recommended answer first and marked `(recommended)`
    after its word, and end the turn:

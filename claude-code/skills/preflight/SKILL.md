@@ -77,7 +77,8 @@ every row and subcommand. What preflight uses:
 - `preflight-checks --no-fetch --format tsv [--diff-html <file> [--from <sha>]]`
   — the rows alone; with `--diff-html`, it also writes the diff page
   (_Verdict_) and adds a `diff-page` row (the file, else `-`) and a `diff-url`
-  row (its url in the user's shared folder, else `-`).
+  row (its url in the user's shared folder, else `-`). When Chonk is set up
+  (below), it adds a `chonk-url` row too.
 - `preflight-checks bd-mark review` and
   `preflight-checks diff [--from <sha>] [--html <file>]` — _Verdict_. `--html`
   writes the same as a page: the commits in full, and the changed words inside
@@ -401,9 +402,12 @@ names the file when the call wrote it — the step 5 commits in full and every
 unreviewed bead change, the changed words highlighted — else `-`. When the user
 has a shared folder (`KIX_SHARE_DIR` and `KIX_SHARE_URL`, from the environment
 or `~/.config/kix/config`: a folder served to their own devices), the page goes
-there instead and the `diff-url` row is its url, else `-`.) Then print one line
-per finding with its result, read from that `findings` output (a finding it
-still returns is still open) —
+there instead and the `diff-url` row is its url, else `-`. When the user has
+Chonk set up — Chonk.app's `chonk-cli`, `katapult` on PATH and `KIX_CHONK=1` in
+that same config, which says their Hammerspoon opens Chonk reviews — a
+`chonk-url` row holds a link that opens the repo in Chonk; without it there is
+no such row.) Then print one line per finding with its result, read from that
+`findings` output (a finding it still returns is still open) —
 ``6/9 `<file>:<line>` — <short summary>: <result>``, the result being fixed
 (with its commit), deferred (arrival link or task id), discarded — <reason>, or
 still open.
@@ -426,6 +430,13 @@ GitHub, print the range's `git log --oneline` and `git diff --stat` in the
 reply instead. Never open the app's diff pane (`mcp__ccd_view__show_pane`) — it
 fails more often than not — and never tell the user a keyboard shortcut.
 
+**Chonk.** When the latest `--diff-html` call printed a `chonk-url` row, put
+its link first, before the compare link and the diff page:
+`[Open in Chonk](<chonk-url>)`, followed by "in Chonk, pick `<default>` as the
+base to see the branch's changes." Keep the compare link and the diff page link
+too: the Chonk link only works on this Mac, they open on the phone. No row, no
+Chonk link.
+
 Read the rows from step 5's last call. When step 5 ran no job, read them in one
 call that also runs its discards:
 `preflight-checks resolve <id> discarded <reason>; …; preflight-checks --no-fetch --format tsv --diff-html <file>`
@@ -439,31 +450,32 @@ page when a bead is unreviewed.
   Fix job edited a tracker item (`bd update`, `bd dep add`), which still counts
   when the row reads `skip` because it can't read the beads DB. The rebase and
   step 1's commit of a dirty tree do not count: step 2 checked them. Link the
-  diff page right away, on the reply's first line, saying what it is:
-  `[Diff page — the commits and bead changes to review](<url>)`. When
-  `diff-url` is not `-`, `<url>` is that url — it opens on every device of
-  theirs, so publish nothing; with the built-in browser
-  (`mcp__Claude_Browser__*`), also open it in a background tab: `tabs_create`,
-  then `navigate` with its `tabId` (when `tabs_create` fails because the pane
-  is not open, `navigate` alone opens it without bringing it to the front). The
-  desktop app then shows a preview card of the page, which never replaces the
-  link — the phone has no card. Otherwise publish the `diff-page` file first,
-  before any reply text, with the Artifact tool (`file_path: "<file>"`,
-  `icon: "diff"`, `description`: "The commits and bead changes to review before
-  the rerun"), and `<url>` is its `url`: a private claude.ai page, which opens
-  on the phone too. Publish on every changed verdict, reruns included: each
-  writes a new page. Without the Artifact tool, send the file with SendUserFile
-  (`display: "render"`, `status: "normal"`, a `caption` saying what it is);
-  without either, print its path. Never put a `file://` link in the reply: text
-  holding one never reaches the user. Don't read the page (`cat`, Read) — it is
-  for the user — and print no diff text: the page is the diff. The end of the
-  turn (a question included) before the page is linked is held back by the
-  `diff-link-gate.sh` hook, at most twice. When `diff-page` is `-` (the beads
-  DB can't be read), show the diff of the step 5 commits (above) and name the
-  items the Fix jobs edited instead. Then say: "There were changes. Review them
-  yourself — skim the diff — and if they look like what you expect, rerun."
-  Then ask the rerun question (below). Those commits and items are not checked
-  yet; the next run checks them.
+  diff page right away, on the reply's first lines, saying what it is:
+  `[Diff page — the commits and bead changes to review](<url>)`, after the
+  Chonk link when there is one (_Chonk_, above). When `diff-url` is not `-`,
+  `<url>` is that url — it opens on every device of theirs, so publish nothing;
+  with the built-in browser (`mcp__Claude_Browser__*`), also open it in a
+  background tab: `tabs_create`, then `navigate` with its `tabId` (when
+  `tabs_create` fails because the pane is not open, `navigate` alone opens it
+  without bringing it to the front). The desktop app then shows a preview card
+  of the page, which never replaces the link — the phone has no card. Otherwise
+  publish the `diff-page` file first, before any reply text, with the Artifact
+  tool (`file_path: "<file>"`, `icon: "diff"`, `description`: "The commits and
+  bead changes to review before the rerun"), and `<url>` is its `url`: a
+  private claude.ai page, which opens on the phone too. Publish on every
+  changed verdict, reruns included: each writes a new page. Without the
+  Artifact tool, send the file with SendUserFile (`display: "render"`,
+  `status: "normal"`, a `caption` saying what it is); without either, print its
+  path. Never put a `file://` link in the reply: text holding one never reaches
+  the user. Don't read the page (`cat`, Read) — it is for the user — and print
+  no diff text: the page is the diff. The end of the turn (a question included)
+  before the page is linked is held back by the `diff-link-gate.sh` hook, at
+  most twice. When `diff-page` is `-` (the beads DB can't be read), show the
+  diff of the step 5 commits (above) and name the items the Fix jobs edited
+  instead. Then say: "There were changes. Review them yourself — skim the diff
+  — and if they look like what you expect, rerun." Then ask the rerun question
+  (below). Those commits and items are not checked yet; the next run checks
+  them.
 - **Open** — the `findings-leftovers` row reads `finding`: its detail lists the
   ids still open (left for **later**, or never decided). List what is still
   open, show the branch diff (above), then ask the rerun question (below) for

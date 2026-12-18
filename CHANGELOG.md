@@ -7,6 +7,14 @@ The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- `kix:preflight` and `kix:ship` offer an **Open in Chonk** link for the review
+  when Chonk is set up (kxa-jhey): Chonk.app's `chonk-cli`, `katapult` on PATH
+  and `KIX_CHONK=1` in `~/.config/kix/config` (your Hammerspoon handles
+  `hammerspoon://chonk-review`). `preflight-checks --diff-html` then prints a
+  `chonk-url` row. The diff page link stays, for the phone.
+
 ### Changed
 
 - The kix skills ask in plain text instead of AskUserQuestion cards (kxa-ay4):

@@ -13,7 +13,7 @@ set -uo pipefail
 # a real DB.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR \
   GIT_PREFIX GIT_ALTERNATE_OBJECT_DIRECTORIES BEADS_DIR BEADS_DB \
-  KIX_SHARE_DIR KIX_SHARE_URL
+  KIX_SHARE_DIR KIX_SHARE_URL KIX_CHONK KIX_CHONK_CLI
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN=${PREFLIGHT_CHECKS_BIN:-"$ROOT/claude-code/bin/preflight-checks"}
@@ -440,6 +440,38 @@ check "dir without url: unused" "$(prow diff-page)|$(prow diff-url)" "fact/$work
 KIX_SHARE_DIR="$work/blocker/x" KIX_SHARE_URL=https://box.ts.net \
   "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv" 2>/dev/null
 check "folder can't be made: scratchpad page" "$(prow diff-page)|$(prow diff-url)" "fact/$work/p.html|fact/-"
+teardown
+
+echo "status call --diff-html: the Chonk link, only with Chonk and KIX_CHONK=1"
+setup
+echo "hello" >w.txt && git_q add -A && git_q commit -q -m w
+mkdir -p "$work/stubs" "$work/xdg/kix"
+printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
+printf '#!/bin/sh\nprintf "https://k.test/#%%s\\n" "$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
+chonk_rows() { PATH="$work/stubs:$PATH" KIX_CHONK_CLI="$work/chonk-cli" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD "$@" >"$work/rows.tsv"; }
+chonk_rows
+check "no KIX_CHONK: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
+printf 'KIX_CHONK=1\n' >"$work/xdg/kix/config"
+chonk_rows
+top=$(git rev-parse --show-toplevel)
+enc=$(printf '%s' "$top" | od -An -v -tx1 | tr -d ' \n' | tr a-f A-F | sed 's/../%&/g')
+check "config: katapult link" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
+check "every character escaped" "$(prow chonk-url | sed 's/.*path=//' | tr -d '%0-9A-F')" ""
+check "decodes to the work tree" "$(printf '%b' "$(prow chonk-url | sed 's/.*path=//; s/%/\\x/g')")" "$top"
+mkdir -p sub && (cd sub && chonk_rows)
+check "from a subfolder: the top-level work tree" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
+rm -f "$work/chonk-cli"
+chonk_rows
+check "no chonk-cli: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
+printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
+rm -f "$work/stubs/katapult"
+PATH="/usr/bin:/bin" KIX_CHONK_CLI="$work/chonk-cli" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv" 2>/dev/null
+check "no katapult: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
+check "no katapult: diff rows still there" "$(grep -c '^diff-page' "$work/rows.tsv")" "1"
+KIX_CHONK=0 chonk_rows
+check "env KIX_CHONK=0 beats config" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
+"$BIN" --no-fetch --format tsv >"$work/rows.tsv"
+check "no --diff-html: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
 teardown
 
 echo "status call --diff-html: a page for unreviewed bead changes"
