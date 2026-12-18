@@ -436,6 +436,9 @@ check "env beats config" "$(prow diff-url)" "fact/https://env.ts.net/preflight-d
 printf 'KIX_SHARE_DIR=%s\n' "$work/cfg" >"$work/xdg/kix/config"
 "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
 check "dir without url: unused" "$(prow diff-page)|$(prow diff-url)" "fact/$work/p.html|fact/-"
+printf 'KIX_SHARE_DIR=%s\nKIX_SHARE_URL=https://last.ts.net' "$work/cfg" >"$work/xdg/kix/config"
+"$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
+check "config: last line without newline" "$(prow diff-url)" "fact/https://last.ts.net/preflight-diff/p.html"
 : >"$work/blocker"
 KIX_SHARE_DIR="$work/blocker/x" KIX_SHARE_URL=https://box.ts.net \
   "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv" 2>/dev/null
@@ -456,6 +459,9 @@ chonk_rows
 top=$(git rev-parse --show-toplevel)
 enc=$(printf '%s' "$top" | od -An -v -tx1 | tr -d ' \n' | tr a-f A-F | sed 's/../%&/g')
 check "config: katapult link" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
+printf '# mine\nKIX_CHONK=1' >"$work/xdg/kix/config"
+chonk_rows
+check "config: last line without newline" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
 check "every character escaped" "$(prow chonk-url | sed 's/.*path=//' | tr -d '%0-9A-F')" ""
 check "decodes to the work tree" "$(printf '%b' "$(prow chonk-url | sed 's/.*path=//; s/%/\\x/g')")" "$top"
 mkdir -p sub && (cd sub && chonk_rows)

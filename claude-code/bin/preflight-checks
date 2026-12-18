@@ -1545,7 +1545,7 @@ share_config() {
   local conf=${XDG_CONFIG_HOME:-$HOME/.config}/kix/config key value
   share_dir=${KIX_SHARE_DIR-} share_url=${KIX_SHARE_URL-}
   [ -f "$conf" ] || return 0
-  while IFS='=' read -r key value; do
+  while IFS='=' read -r key value || [ -n "$key" ]; do
     case $key in
     KIX_SHARE_DIR) [ -n "$share_dir" ] || share_dir=$value ;;
     KIX_SHARE_URL) [ -n "$share_url" ] || share_url=$value ;;
@@ -1563,7 +1563,7 @@ chonk_url() {
   local on=${KIX_CHONK-} cli=${KIX_CHONK_CLI:-/Applications/Chonk.app/Contents/MacOS/chonk-cli}
   local top enc
   if [ -z "$on" ] && [ -f "$conf" ]; then
-    while IFS='=' read -r key value; do
+    while IFS='=' read -r key value || [ -n "$key" ]; do
       [ "$key" != KIX_CHONK ] || on=$value
     done <"$conf"
   fi
