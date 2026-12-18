@@ -462,6 +462,7 @@ check "config: katapult link" "$(prow chonk-url)" "fact/https://k.test/#hammersp
 printf '# mine\nKIX_CHONK=1' >"$work/xdg/kix/config"
 chonk_rows
 check "config: last line without newline" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
+check "with Chonk, --from alone writes no page" "$(prow diff-page)|$(prow diff-url)" "fact/-|fact/-"
 check "every character escaped" "$(prow chonk-url | sed 's/.*path=//' | tr -d '%0-9A-F')" ""
 check "decodes to the work tree" "$(printf '%b' "$(prow chonk-url | sed 's/.*path=//; s/%/\\x/g')")" "$top"
 mkdir -p sub && (cd sub && chonk_rows)
@@ -488,6 +489,12 @@ if have_beads && setup_beads; then
   "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" >"$work/rows.tsv"
   check "row" "$(prow diff-page)" "fact/$work/p.html"
   check "bead hunk" "$(grep -c "<div class=\"l h\">@@ $A · A · modified @@</div>" "$work/p.html")" "1"
+  echo "hello" >w.txt && git_q add -A && git_q commit -q -m w
+  mkdir -p "$work/stubs" && printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
+  printf '#!/bin/sh\necho "https://k.test/#$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
+  PATH="$work/stubs:$PATH" KIX_CHONK=1 KIX_CHONK_CLI="$work/chonk-cli" \
+    "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
+  check "with Chonk: beads, no code" "$(prow diff-page)|$(grep -c '<h2>Code (' "$work/p.html")|$(grep -c "@@ $A · A · modified @@" "$work/p.html")" "fact/$work/p.html|0|1"
   "$BIN" bd-mark review >/dev/null
   rm -f "$work/p.html"
   "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" >"$work/rows.tsv"

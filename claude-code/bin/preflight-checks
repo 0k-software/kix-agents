@@ -37,8 +37,10 @@ Facts (status "fact"):
   fetch      fresh | fetched | failed | skipped
   diff-page  with --diff-html: FILE when it wrote the page `diff --html`
              writes (--from given, or unreviewed-bead-changes is finding or
-             stale), else "-". With a shared folder (below), the page goes in
-             its preflight-diff/ instead, under FILE's name
+             stale), else "-". With Chonk (below) the page leaves out the
+             commits, which Chonk shows, and --from alone writes no page.
+             With a shared folder (below), the page goes in its
+             preflight-diff/ instead, under FILE's name
   diff-url   with --diff-html: the page's url in the shared folder, else "-"
   chonk-url  with --diff-html and Chonk (below): a Katapult link that opens
              the repo's top-level work tree in Chonk; no row without Chonk
@@ -1856,15 +1858,16 @@ if [ -n "$diff_html" ]; then
     diff_html="$share_dir/preflight-diff/$name"
     url="${share_url%/}/preflight-diff/$name"
   fi
+  # With Chonk the code is reviewed there: the page keeps only the beads.
+  chonk=$(chonk_url) || chonk=""
+  [ -z "$chonk" ] || diff_from=""
   if [ -n "$diff_from" ] || printf '%s' "$rows" | grep -qE $'^unreviewed-bead-changes\t(finding|stale)\t'; then
     write_diff_page "$diff_html" && page=$diff_html
   fi
   [ "$page" != - ] || url=-
   emit diff-page fact "$page"
   emit diff-url fact "$url"
-  if chonk=$(chonk_url) && [ -n "$chonk" ]; then
-    emit chonk-url fact "$chonk"
-  fi
+  [ -z "$chonk" ] || emit chonk-url fact "$chonk"
   if [ "$page" = - ]; then
     rm -f "$(store_dir)/diff-page"
   else

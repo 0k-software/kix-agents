@@ -405,12 +405,13 @@ or `~/.config/kix/config`: a folder served to their own devices), the page goes
 there instead and the `diff-url` row is its url, else `-`. When the user has
 Chonk set up — Chonk.app's `chonk-cli`, `katapult` on PATH and `KIX_CHONK=1` in
 that same config, which says their Hammerspoon opens Chonk reviews — a
-`chonk-url` row holds a link that opens the repo in Chonk; without it there is
-no such row.) Then print one line per finding with its result, read from that
-`findings` output (a finding it still returns is still open) —
-``6/9 `<file>:<line>` — <short summary>: <result>``, the result being fixed
-(with its commit), deferred (arrival link or task id), discarded — <reason>, or
-still open.
+`chonk-url` row holds a link that opens the repo in Chonk, and the diff page
+leaves the commits out — Chonk shows them —, so it is written only for bead
+changes; without Chonk there is no such row.) Then print one line per finding
+with its result, read from that `findings` output (a finding it still returns
+is still open) — ``6/9 `<file>:<line>` — <short summary>: <result>``, the
+result being fixed (with its commit), deferred (arrival link or task id),
+discarded — <reason>, or still open.
 
 ## 6. Verdict
 
@@ -433,9 +434,10 @@ fails more often than not — and never tell the user a keyboard shortcut.
 **Chonk.** When the latest `--diff-html` call printed a `chonk-url` row, put
 its link first, before the compare link and the diff page:
 `[Open in Chonk](<chonk-url>)`, followed by "in Chonk, pick `<default>` as the
-base to see the branch's changes." Keep the compare link and the diff page link
-too: the Chonk link only works on this Mac, they open on the phone. No row, no
-Chonk link.
+base to see the branch's changes." Keep the compare link too, and the diff page
+link when there is a page: the Chonk link only works on this Mac, they open on
+the phone. With Chonk the diff page holds only the bead changes, never the
+commits. No row, no Chonk link.
 
 Read the rows from step 5's last call. When step 5 ran no job, read them in one
 call that also runs its discards:
@@ -470,12 +472,14 @@ page when a bead is unreviewed.
   the user. Don't read the page (`cat`, Read) — it is for the user — and print
   no diff text: the page is the diff. The end of the turn (a question included)
   before the page is linked is held back by the `diff-link-gate.sh` hook, at
-  most twice. When `diff-page` is `-` (the beads DB can't be read), show the
-  diff of the step 5 commits (above) and name the items the Fix jobs edited
-  instead. Then say: "There were changes. Review them yourself — skim the diff
-  — and if they look like what you expect, rerun." Then ask the rerun question
-  (below). Those commits and items are not checked yet; the next run checks
-  them.
+  most twice. When `diff-page` is `-` with a `chonk-url` row (no bead changed),
+  the Chonk link is the review of the commits: link it as _Chonk_ says and
+  publish nothing. When `diff-page` is `-` without one (the beads DB can't be
+  read), show the diff of the step 5 commits (above) and name the items the Fix
+  jobs edited instead. Then say: "There were changes. Review them yourself —
+  skim the diff — and if they look like what you expect, rerun." Then ask the
+  rerun question (below). Those commits and items are not checked yet; the next
+  run checks them.
 - **Open** — the `findings-leftovers` row reads `finding`: its detail lists the
   ids still open (left for **later**, or never decided). List what is still
   open, show the branch diff (above), then ask the rerun question (below) for

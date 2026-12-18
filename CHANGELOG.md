@@ -13,7 +13,8 @@ The format is based on
   when Chonk is set up (kxa-jhey): Chonk.app's `chonk-cli`, `katapult` on PATH
   and `KIX_CHONK=1` in `~/.config/kix/config` (your Hammerspoon handles
   `hammerspoon://chonk-review`). `preflight-checks --diff-html` then prints a
-  `chonk-url` row. The diff page link stays, for the phone.
+  `chonk-url` row, and the diff page leaves the commits to Chonk: it shows only
+  the bead changes, and isn't written when there are none.
 
 ### Changed
 
