@@ -60,10 +60,22 @@ cmd_open() {
   "$cli" review "$path"
 }
 
+# install and uninstall rm -rf $app: only ever an app bundle, never a folder
+# a typo in KIX_CHONK_APP points at.
+check_app() {
+  local name=${app%/}
+  name=${name##*/}
+  case $name in
+  ?*.app) ;;
+  *) die "KIX_CHONK_APP must be an .app bundle: $app" ;;
+  esac
+}
+
 cmd_ready() { [ -x "$cli" ] && [ -f "$app/Contents/Resources/kix-chonk" ]; }
 
 cmd_install() {
   command -v osacompile >/dev/null 2>&1 || die "needs macOS (osacompile)"
+  check_app
   local tmp plist
   tmp=$(mktemp -d) || die "no temp dir"
   # The app runs its own copy of this script, so it keeps working when the
@@ -100,6 +112,7 @@ APPLESCRIPT
 }
 
 cmd_uninstall() {
+  check_app
   [ -d "$app" ] || {
     echo "not installed: $app"
     return 0

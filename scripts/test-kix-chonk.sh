@@ -63,6 +63,16 @@ KIX_CHONK_CLI="$work/none" "$BIN" ready
 check "no cli" "$?" "1"
 rm -rf "$KIX_CHONK_APP"
 
+echo "install/uninstall: only an .app bundle is ever removed"
+mkdir -p "$work/keep" && : >"$work/keep/precious"
+for bad in "$work/keep" "$work/keep/" "$work/keep/.app"; do
+  KIX_CHONK_APP="$bad" "$BIN" uninstall 2>/dev/null
+  check "uninstall refused: ${bad#"$work"/}" "$?" "1"
+  KIX_CHONK_APP="$bad" "$BIN" install 2>/dev/null
+  check "install refused: ${bad#"$work"/}" "$?" "1"
+done
+check "nothing removed" "$([ -f "$work/keep/precious" ] && echo kept)" "kept"
+
 echo "install: the handler app (macOS only)"
 if command -v osacompile >/dev/null 2>&1; then
   "$BIN" install >/dev/null
