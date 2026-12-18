@@ -120,12 +120,9 @@ Shared folder: KIX_SHARE_DIR, a folder something serves to the user's devices
 from the environment, else from KEY=value lines in
 ${XDG_CONFIG_HOME:-~/.config}/kix/config; both must be set to use it.
 
-Chonk: KIX_CHONK=1, from the environment, else from the same config file, says
-Hammerspoon handles hammerspoon://chonk-review?path=<path> (it runs
-`chonk-cli review <path>`; kix can't check that). With it, an executable
-chonk-cli (KIX_CHONK_CLI, default
-/Applications/Chonk.app/Contents/MacOS/chonk-cli) and `katapult` on PATH,
---diff-html adds the chonk-url row.
+Chonk: when `kix-chonk ready` holds (Chonk's chonk-cli and the URL handler
+app `kix-chonk install` builds; see `kix-chonk --help` for KIX_CHONK_APP and
+KIX_CHONK_CLI) and `katapult` is on PATH, --diff-html adds the chonk-url row.
 
 Exit 1 outside a git work tree, 0 otherwise — findings are output, not errors.
 EOF
@@ -1557,23 +1554,14 @@ share_config() {
 }
 
 # Chonk: prints a Katapult link that opens the repo's top-level work tree in
-# Chonk, through Hammerspoon's chonk-review handler; prints nothing and fails
-# unless KIX_CHONK=1 (env, else kix's config), chonk-cli is executable and
-# katapult is on PATH.
+# Chonk, through kix-chonk's URL handler app; prints nothing and fails unless
+# `kix-chonk ready` (chonk-cli and the app installed) and katapult is on PATH.
 chonk_url() {
-  local conf=${XDG_CONFIG_HOME:-$HOME/.config}/kix/config key value
-  local on=${KIX_CHONK-} cli=${KIX_CHONK_CLI:-/Applications/Chonk.app/Contents/MacOS/chonk-cli}
-  local top enc
-  if [ -z "$on" ] && [ -f "$conf" ]; then
-    while IFS='=' read -r key value || [ -n "$key" ]; do
-      [ "$key" != KIX_CHONK ] || on=$value
-    done <"$conf"
-  fi
-  [ "$on" = 1 ] && [ -x "$cli" ] && command -v katapult >/dev/null 2>&1 || return 1
+  local kc top
+  kc="$(cd "$(dirname "$0")" && pwd)/kix-chonk"
+  [ -x "$kc" ] && "$kc" ready && command -v katapult >/dev/null 2>&1 || return 1
   top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$top" ] || return 1
-  # Every byte escaped, so no character of the path can break the query.
-  enc=$(printf '%s' "$top" | od -An -v -tx1 | tr -d ' \n' | tr a-f A-F | sed 's/../%&/g')
-  katapult "hammerspoon://chonk-review?path=$enc"
+  katapult "$("$kc" uri "$top")"
 }
 
 # The page of `diff --html` into file $1: the commits $diff_from^..HEAD in

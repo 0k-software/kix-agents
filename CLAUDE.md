@@ -100,7 +100,7 @@ make autofix   # prettier --write .
 make check     # prettier --check .  (the formatting gate)
 make test      # scripts/test-*.sh — rebase hook recorder, project-code,
                # preflight-checks, bead diff + session mark hook,
-               # title hook, autocommit hook guards,
+               # title hook, autocommit hook guards, kix-chonk,
                # each run under a sentinel GIT_DIR by scripts/test-git-env.sh
 make all       # autofix && check
 make bump PART=patch|minor|major   # bump claude-code/.claude-plugin/plugin.json
@@ -163,7 +163,10 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   last review, git-style — the beads this session wrote with bd, from its
   transcript, and their deps; `--html` also writes them as a page with the
   changed words highlighted, and the status call's `--diff-html` writes that
-  page when anything is unreviewed).
+  page when anything is unreviewed, plus a `chonk-url` Katapult link when Chonk
+  is set up; `kix-chonk`, which builds the `kix-chonk://` URL handler app
+  (`install`) that opens a work tree in Chonk, and which `preflight-checks`
+  asks whether it is `ready` and for the `uri`).
 - `claude-code/hooks/hooks.json` — plugin hooks, active in every session with
   the plugin enabled: `title-first-prompt.sh` (SessionStart, asks for
   `kix:title` after the first message), `bead-session-mark.sh` (SessionStart,
@@ -220,7 +223,7 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   markers), then the Prettier gate (reject-if-dirty → `make autofix` → re-stage
   → `make check`), then `make test` **only when**
   `claude-code/skills/rebase/time-hook.sh`, `claude-code/bin/project-code`,
-  `claude-code/bin/preflight-checks`,
+  `claude-code/bin/preflight-checks`, `claude-code/bin/kix-chonk`,
   `claude-code/hooks/title-first-prompt.sh`,
   `claude-code/hooks/bead-session-mark.sh`, `claude-code/hooks/autocommit.sh`,
   `claude-code/hooks/diff-link-gate.sh`, a `scripts/test-*.sh` or the

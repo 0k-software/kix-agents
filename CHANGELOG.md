@@ -11,13 +11,16 @@ The format is based on
 
 - `kix:preflight` and `kix:ship` offer an **Open in Chonk** link for the review
   when Chonk is set up (kxa-jhey): Chonk.app's `chonk-cli`, `katapult` on PATH
-  and `KIX_CHONK=1` in `~/.config/kix/config` (your Hammerspoon handles
-  `hammerspoon://chonk-review`). `preflight-checks --diff-html` then prints a
-  `chonk-url` row, and the diff page leaves the commits to Chonk: it shows only
-  the bead changes, and isn't written when there are none.
+  and the small URL handler app `kix-chonk install` builds in `~/Applications`
+  (it owns `kix-chonk://` and runs `chonk-cli review`; no Hammerspoon needed).
+  `preflight-checks --diff-html` then prints a `chonk-url` row, and the diff
+  page leaves the commits to Chonk: it shows only the bead changes, and isn't
+  written when there are none.
 
 ### Changed
 
+- The `KIX_SHARE_*` lines of `~/.config/kix/config` are read even when the last
+  one has no trailing newline.
 - The kix skills ask in plain text instead of AskUserQuestion cards (kxa-ay4):
   a bold question at the end of the reply, each answer a bold word, the
   recommended one first and marked `(recommended)`. Answer in your own words,

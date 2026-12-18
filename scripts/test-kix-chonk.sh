@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Tests for claude-code/bin/kix-chonk (kxa-jhey): the kix-chonk:// URI it
+# writes, what `open` accepts and runs, `ready`, and — on macOS — the handler
+# app `install` builds. chonk-cli is a stub that logs its arguments; the app
+# goes to a temp dir and is never registered with Launch Services.
+set -uo pipefail
+
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR \
+  GIT_PREFIX GIT_ALTERNATE_OBJECT_DIRECTORIES
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BIN="$ROOT/claude-code/bin/kix-chonk"
+failures=0
+
+check() {
+  local what=$1 got=$2 want=$3
+  if [ "$got" = "$want" ]; then
+    echo "  ok: $what"
+  else
+    echo "  FAIL: $what — got [$got], want [$want]"
+    failures=$((failures + 1))
+  fi
+}
+
+work=$(mktemp -d)
+work=$(cd "$work" && pwd -P)
+trap 'rm -rf "$work"' EXIT
+export KIX_CHONK_CLI="$work/chonk-cli" KIX_CHONK_APP="$work/Kix Chonk.app" KIX_CHONK_NO_REGISTER=1
+printf '#!/bin/sh\necho "$@" >>"%s/cli.log"\n' "$work" >"$KIX_CHONK_CLI" && chmod +x "$KIX_CHONK_CLI"
+repo="$work/my repo & 'q'"
+git -c init.defaultBranch=main init -q "$repo"
+
+echo "uri: every byte escaped"
+uri=$("$BIN" uri "$repo")
+check "scheme and query" "${uri%%=*}=" "kix-chonk://review?path="
+check "only %XX pairs" "$(printf '%s' "${uri#*=}" | tr -d '%0-9A-F')" ""
+check "uri without a path fails" "$("$BIN" uri >/dev/null 2>&1; echo $?)" "1"
+
+echo "open: runs chonk-cli review on the work tree"
+"$BIN" open "$uri"
+check "exit 0" "$?" "0"
+check "chonk-cli args" "$(cat "$work/cli.log")" "review $repo"
+
+echo "open: refuses anything else"
+: >"$work/cli.log"
+mkdir -p "$repo/sub" "$work/plain"
+for bad in "https://x.test/?path=$(printf '%s' "${uri#*=}")" \
+  "kix-chonk://review?path=/etc" \
+  "kix-chonk://review?path=%2" \
+  "$("$BIN" uri "$work/missing")" \
+  "$("$BIN" uri "$work/plain")" \
+  "$("$BIN" uri "$repo/sub")"; do
+  "$BIN" open "$bad" 2>/dev/null
+  check "refused: $bad" "$?" "1"
+done
+check "chonk-cli never ran" "$(wc -c <"$work/cli.log" | tr -d ' ')" "0"
+
+echo "ready: chonk-cli and the app"
+check "no app" "$("$BIN" ready; echo $?)" "1"
+mkdir -p "$KIX_CHONK_APP/Contents/Resources" && : >"$KIX_CHONK_APP/Contents/Resources/kix-chonk"
+check "app and cli" "$("$BIN" ready; echo $?)" "0"
+KIX_CHONK_CLI="$work/none" "$BIN" ready
+check "no cli" "$?" "1"
+rm -rf "$KIX_CHONK_APP"
+
+echo "install: the handler app (macOS only)"
+if command -v osacompile >/dev/null 2>&1; then
+  "$BIN" install >/dev/null
+  check "exit 0" "$?" "0"
+  plist="$KIX_CHONK_APP/Contents/Info.plist"
+  check "scheme" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist")" "kix-chonk"
+  check "no Dock icon" "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "$plist")" "true"
+  check "its own copy of the script" "$(cmp -s "$BIN" "$KIX_CHONK_APP/Contents/Resources/kix-chonk" && echo same)" "same"
+  check "signature valid" "$(codesign --verify "$KIX_CHONK_APP" 2>&1 && echo valid)" "valid"
+  check "ready after install" "$("$BIN" ready; echo $?)" "0"
+  : >"$work/cli.log"
+  "$KIX_CHONK_APP/Contents/Resources/kix-chonk" open "$uri"
+  check "the app's copy opens too" "$(cat "$work/cli.log")" "review $repo"
+  "$BIN" uninstall >/dev/null
+  check "uninstall removes it" "$([ -e "$KIX_CHONK_APP" ] && echo yes || echo no)" "no"
+else
+  echo "  skip: install (no osacompile)"
+fi
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures failure(s)"
+  exit 1
+fi
+echo "all passed"

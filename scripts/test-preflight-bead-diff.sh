@@ -13,7 +13,11 @@ set -uo pipefail
 # a real DB.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR \
   GIT_PREFIX GIT_ALTERNATE_OBJECT_DIRECTORIES BEADS_DIR BEADS_DB \
-  KIX_SHARE_DIR KIX_SHARE_URL KIX_CHONK KIX_CHONK_CLI
+  KIX_SHARE_DIR KIX_SHARE_URL KIX_CHONK_CLI KIX_CHONK_APP
+
+# No real Chonk handler app: an installed one would turn on the chonk-url row
+# and take the commits out of every diff page.
+export KIX_CHONK_APP=/nonexistent/kix-chonk-test.app
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN=${PREFLIGHT_CHECKS_BIN:-"$ROOT/claude-code/bin/preflight-checks"}
@@ -445,40 +449,37 @@ KIX_SHARE_DIR="$work/blocker/x" KIX_SHARE_URL=https://box.ts.net \
 check "folder can't be made: scratchpad page" "$(prow diff-page)|$(prow diff-url)" "fact/$work/p.html|fact/-"
 teardown
 
-echo "status call --diff-html: the Chonk link, only with Chonk and KIX_CHONK=1"
+echo "status call --diff-html: the Chonk link, only with chonk-cli, the handler app and katapult"
 setup
 echo "hello" >w.txt && git_q add -A && git_q commit -q -m w
-mkdir -p "$work/stubs" "$work/xdg/kix"
+mkdir -p "$work/stubs"
 printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
 printf '#!/bin/sh\nprintf "https://k.test/#%%s\\n" "$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
-chonk_rows() { PATH="$work/stubs:$PATH" KIX_CHONK_CLI="$work/chonk-cli" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD "$@" >"$work/rows.tsv"; }
+export KIX_CHONK_CLI="$work/chonk-cli" KIX_CHONK_APP="$work/Kix Chonk.app"
+chonk_rows() { PATH="$work/stubs:$PATH" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD "$@" >"$work/rows.tsv"; }
 chonk_rows
-check "no KIX_CHONK: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
-printf 'KIX_CHONK=1\n' >"$work/xdg/kix/config"
+check "no handler app: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
+check "no handler app: page with the code" "$(grep -c '<h2>Code (' "$work/p.html")" "1"
+mkdir -p "$KIX_CHONK_APP/Contents/Resources" && : >"$KIX_CHONK_APP/Contents/Resources/kix-chonk"
 chonk_rows
 top=$(git rev-parse --show-toplevel)
-enc=$(printf '%s' "$top" | od -An -v -tx1 | tr -d ' \n' | tr a-f A-F | sed 's/../%&/g')
-check "config: katapult link" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
-printf '# mine\nKIX_CHONK=1' >"$work/xdg/kix/config"
-chonk_rows
-check "config: last line without newline" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
+check "katapult link" "$(prow chonk-url)" "fact/https://k.test/#$("$ROOT/claude-code/bin/kix-chonk" uri "$top")"
 check "with Chonk, --from alone writes no page" "$(prow diff-page)|$(prow diff-url)" "fact/-|fact/-"
-check "every character escaped" "$(prow chonk-url | sed 's/.*path=//' | tr -d '%0-9A-F')" ""
-check "decodes to the work tree" "$(printf '%b' "$(prow chonk-url | sed 's/.*path=//; s/%/\\x/g')")" "$top"
 mkdir -p sub && (cd sub && chonk_rows)
-check "from a subfolder: the top-level work tree" "$(prow chonk-url)" "fact/https://k.test/#hammerspoon://chonk-review?path=$enc"
+check "from a subfolder: the top-level work tree" "$(prow chonk-url)" "fact/https://k.test/#$("$ROOT/claude-code/bin/kix-chonk" uri "$top")"
 rm -f "$work/chonk-cli"
 chonk_rows
 check "no chonk-cli: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
 printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
 rm -f "$work/stubs/katapult"
-PATH="/usr/bin:/bin" KIX_CHONK_CLI="$work/chonk-cli" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv" 2>/dev/null
+PATH="/usr/bin:/bin" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv" 2>/dev/null
 check "no katapult: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
 check "no katapult: diff rows still there" "$(grep -c '^diff-page' "$work/rows.tsv")" "1"
-KIX_CHONK=0 chonk_rows
-check "env KIX_CHONK=0 beats config" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
-"$BIN" --no-fetch --format tsv >"$work/rows.tsv"
+printf '#!/bin/sh\necho "https://k.test/#$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
+PATH="$work/stubs:$PATH" "$BIN" --no-fetch --format tsv >"$work/rows.tsv"
 check "no --diff-html: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
+unset KIX_CHONK_CLI
+export KIX_CHONK_APP=/nonexistent/kix-chonk-test.app
 teardown
 
 echo "status call --diff-html: a page for unreviewed bead changes"
@@ -492,7 +493,8 @@ if have_beads && setup_beads; then
   echo "hello" >w.txt && git_q add -A && git_q commit -q -m w
   mkdir -p "$work/stubs" && printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
   printf '#!/bin/sh\necho "https://k.test/#$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
-  PATH="$work/stubs:$PATH" KIX_CHONK=1 KIX_CHONK_CLI="$work/chonk-cli" \
+  mkdir -p "$work/app/Contents/Resources" && : >"$work/app/Contents/Resources/kix-chonk"
+  PATH="$work/stubs:$PATH" KIX_CHONK_APP="$work/app" KIX_CHONK_CLI="$work/chonk-cli" \
     "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
   check "with Chonk: beads, no code" "$(prow diff-page)|$(grep -c '<h2>Code (' "$work/p.html")|$(grep -c "@@ $A · A · modified @@" "$work/p.html")" "fact/$work/p.html|0|1"
   "$BIN" bd-mark review >/dev/null

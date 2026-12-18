@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# kix-chonk — open a local work tree in Chonk from a link (kxa-jhey).
+#
+# Chonk's own chonk:// links only reach GitHub pull requests, and the Claude
+# app clicks only https links. So kix ships its own URL handler: a tiny
+# AppleScript app that owns the kix-chonk:// scheme and runs
+# `chonk-cli review <path>`, reached through a Katapult link. No Hammerspoon,
+# no dotfiles: `kix-chonk install` builds and registers it.
+
+set -uo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: kix-chonk install     build and register the URL handler app
+       kix-chonk uninstall   remove it
+       kix-chonk ready       exit 0 when Chonk links work here: chonk-cli is
+                             executable and the handler app is installed
+       kix-chonk uri <path>  print the kix-chonk:// URI that opens <path>
+       kix-chonk open <uri>  what the app runs: open a kix-chonk://review
+                             URI's work tree in Chonk
+
+The URI is kix-chonk://review?path=<path>, every byte of the path
+percent-escaped. `open` only takes that form, and only a path that is the
+top level of a git work tree.
+
+KIX_CHONK_APP  the handler app (default ~/Applications/Kix Chonk.app)
+KIX_CHONK_CLI  chonk-cli (default /Applications/Chonk.app/Contents/MacOS/chonk-cli)
+EOF
+}
+
+app=${KIX_CHONK_APP:-$HOME/Applications/Kix Chonk.app}
+cli=${KIX_CHONK_CLI:-/Applications/Chonk.app/Contents/MacOS/chonk-cli}
+scheme=kix-chonk
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
+die() {
+  echo "kix-chonk: $*" >&2
+  exit 1
+}
+
+# Every byte as %XX, so no character of the path can break the URI.
+encode() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n' | tr a-f A-F | sed 's/../%&/g'; }
+
+cmd_uri() {
+  [ -n "${1-}" ] || die "uri needs a path"
+  printf '%s://review?path=%s\n' "$scheme" "$(encode "$1")"
+}
+
+cmd_open() {
+  local uri=${1-} enc path top
+  enc=${uri#"$scheme://review?path="}
+  [ "$enc" != "$uri" ] || die "not a $scheme://review URI: $uri"
+  # Only what `uri` writes: %XX pairs, nothing else to interpret.
+  printf '%s' "$enc" | grep -qE '^(%[0-9A-Fa-f]{2})+$' || die "bad path encoding"
+  path=$(printf '%b' "$(printf '%s' "$enc" | sed 's/%/\\x/g')")
+  [ -d "$path" ] || die "no such folder: $path"
+  top=$(cd "$path" && git rev-parse --show-toplevel 2>/dev/null) || die "not a git work tree: $path"
+  [ "$top" = "$(cd "$path" && pwd -P)" ] || [ "$top" = "$path" ] || die "not a work tree's top level: $path"
+  [ -x "$cli" ] || die "chonk-cli not found at $cli"
+  "$cli" review "$path"
+}
+
+cmd_ready() { [ -x "$cli" ] && [ -f "$app/Contents/Resources/kix-chonk" ]; }
+
+cmd_install() {
+  command -v osacompile >/dev/null 2>&1 || die "needs macOS (osacompile)"
+  local tmp plist
+  tmp=$(mktemp -d) || die "no temp dir"
+  # The app runs its own copy of this script, so it keeps working when the
+  # plugin moves or updates.
+  cat >"$tmp/handler.applescript" <<'APPLESCRIPT'
+on open location theURL
+	set script_path to POSIX path of (path to me) & "Contents/Resources/kix-chonk"
+	try
+		do shell script "PATH=/usr/bin:/bin:/usr/sbin:/sbin " & quoted form of script_path & " open " & quoted form of theURL
+	on error errMsg
+		display alert "Kix Chonk" message errMsg as critical
+	end try
+end open location
+APPLESCRIPT
+  rm -rf "$app"
+  mkdir -p "$(dirname "$app")" || die "can't make $(dirname "$app")"
+  osacompile -o "$app" "$tmp/handler.applescript" 2>/dev/null || die "osacompile failed"
+  rm -rf "$tmp"
+  cp -f "$0" "$app/Contents/Resources/kix-chonk" && chmod +x "$app/Contents/Resources/kix-chonk"
+  plist="$app/Contents/Info.plist"
+  /usr/libexec/PlistBuddy \
+    -c "Add :CFBundleIdentifier string sh.kix.chonk" \
+    -c "Add :LSUIElement bool true" \
+    -c "Add :CFBundleURLTypes array" \
+    -c "Add :CFBundleURLTypes:0 dict" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLName string Kix Chonk review" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $scheme" \
+    "$plist" >/dev/null || die "can't edit $plist"
+  # The plist edit breaks osacompile's ad-hoc signature: sign it again.
+  codesign --force --sign - "$app" >/dev/null 2>&1 || die "codesign failed"
+  [ -n "${KIX_CHONK_NO_REGISTER-}" ] || "$lsregister" -f "$app" || die "lsregister failed"
+  echo "installed: $app"
+}
+
+cmd_uninstall() {
+  [ -d "$app" ] || {
+    echo "not installed: $app"
+    return 0
+  }
+  [ -n "${KIX_CHONK_NO_REGISTER-}" ] || "$lsregister" -u "$app" 2>/dev/null
+  rm -rf "$app"
+  echo "removed: $app"
+}
+
+case ${1-} in
+install) cmd_install ;;
+uninstall) cmd_uninstall ;;
+ready) cmd_ready ;;
+uri) cmd_uri "${2-}" ;;
+open) cmd_open "${2-}" ;;
+-h | --help) usage ;;
+*) usage >&2 && exit 1 ;;
+esac

@@ -403,15 +403,15 @@ unreviewed bead change, the changed words highlighted — else `-`. When the use
 has a shared folder (`KIX_SHARE_DIR` and `KIX_SHARE_URL`, from the environment
 or `~/.config/kix/config`: a folder served to their own devices), the page goes
 there instead and the `diff-url` row is its url, else `-`. When the user has
-Chonk set up — Chonk.app's `chonk-cli`, `katapult` on PATH and `KIX_CHONK=1` in
-that same config, which says their Hammerspoon opens Chonk reviews — a
-`chonk-url` row holds a link that opens the repo in Chonk, and the diff page
-leaves the commits out — Chonk shows them —, so it is written only for bead
-changes; without Chonk there is no such row.) Then print one line per finding
-with its result, read from that `findings` output (a finding it still returns
-is still open) — ``6/9 `<file>:<line>` — <short summary>: <result>``, the
-result being fixed (with its commit), deferred (arrival link or task id),
-discarded — <reason>, or still open.
+Chonk set up — Chonk.app's `chonk-cli`, `katapult` on PATH and the URL handler
+app `kix-chonk install` builds — a `chonk-url` row holds a link that opens the
+repo in Chonk, and the diff page leaves the commits out — Chonk shows them —,
+so it is written only for bead changes; without Chonk there is no such row.)
+Then print one line per finding with its result, read from that `findings`
+output (a finding it still returns is still open) —
+``6/9 `<file>:<line>` — <short summary>: <result>``, the result being fixed
+(with its commit), deferred (arrival link or task id), discarded — <reason>, or
+still open.
 
 ## 6. Verdict
 
