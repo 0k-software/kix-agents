@@ -54,17 +54,27 @@ for i in "${!suites[@]}"; do
   snapshot "$sentinel" >"$tmproot/$i/before"
 done
 
-for i in "${!suites[@]}"; do
-  s=${suites[$i]}
-  sentinel="$tmproot/$i/sentinel"
+run_suite() {
+  local i=$1 s=${suites[$1]} sentinel="$tmproot/$1/sentinel" sh
   case $(head -n1 "$s") in *bash*) sh=bash ;; *) sh=sh ;; esac
   (
     GIT_DIR="$sentinel/.git" GIT_WORK_TREE="$sentinel" \
       GIT_INDEX_FILE="$sentinel/.git/index" "$sh" "$s" </dev/null
     echo $? >"$tmproot/$i/rc"
-  ) >"$tmproot/$i/out" 2>&1 &
+  ) >"$tmproot/$i/out" 2>&1
+}
+
+# A suite that times something runs alone, after the others: sharing the CPU
+# with them stretches what it measures past its bounds.
+timed() { case $1 in */test-rebase-timing.sh) return 0 ;; *) return 1 ;; esac; }
+
+for i in "${!suites[@]}"; do
+  if ! timed "${suites[$i]}"; then run_suite "$i" & fi
 done
 wait
+for i in "${!suites[@]}"; do
+  if timed "${suites[$i]}"; then run_suite "$i"; fi
+done
 
 # Reported in suite order, each suite's output in one piece.
 failures=0
