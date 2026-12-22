@@ -46,11 +46,14 @@ name without `origin/`.
    to ship an empty range.
 
 2. **Confirm.** Show the branch diff from `<base>` the way `kix:preflight`'s
-   _Showing the diff_ says — the Chonk link first when preflight's rows had a
-   `chonk-url` (its _Chonk_), then the compare link, in the reply, never in the
-   question — then ask in plain text at the end of the reply, never
-   AskUserQuestion, the recommended answer first and marked `(recommended)`
-   after its word, and end the turn:
+   _Showing the diff_ says — with Chonk (`chonk-review` is not `skip`), first
+   run `chonk review` and listen as its _Chonk_ says, even when preflight just
+   opened it, since nothing shows the user looked; then the compare link, in
+   the reply, never in the question. When `chonk-review` reads `finding`, add
+   its detail on a line of its own ("Chonk: <detail>"), so the user knows what
+   to finish there before answering. Then ask in plain text at the end of the
+   reply, never AskUserQuestion, the recommended answer first and marked
+   `(recommended)` after its word, and end the turn:
 
    ```
    **Reviewed — can I ship?**
@@ -81,15 +84,21 @@ name without `origin/`.
 
    Stop unless `uncommitted-changes` is `pass`, `behind-default-branch` is
    `pass`, `diff-review` is `fresh` or `skip`, `findings-leftovers` is `pass`,
-   and `unreviewed-bead-changes` is `pass` or `skip`. The stop message lists
-   which of them failed. After the ⚠️ block, say in the reply what changed
-   since the preflight (uncommitted changes / diff not reviewed / open findings
-   / bead changes not reviewed) with the branch diff from `<base>` as its link,
+   `unreviewed-bead-changes` is `pass` or `skip`, and `chonk-review` is not
+   `finding` — the user's "ship" answer doesn't prove they reviewed in Chonk;
+   Chonk's saved review does. `unknown` (Chonk's database can't be read) goes
+   by that answer: say in one line that Chonk's review couldn't be read. The
+   stop message lists which of them failed. After the ⚠️ block, say in the
+   reply what changed since the preflight (uncommitted changes / diff not
+   reviewed / open findings / bead changes not reviewed / not reviewed in
+   Chonk: its detail) with the branch diff from `<base>` as its link — and on
+   `chonk-review`, run `chonk review` again as `kix:preflight`'s _Chonk_ says —
    then ask "Run `<command>` again?" with `kix:preflight`'s _Verdict_
    **changed** rerun options (**reviewed** · **skip review** · **not now**) —
    this stop opens no diff page; on **skip review**, the ⚠️ item names the
-   branch range `<base>..HEAD`. `<command>` as _Verdict_ defines it
-   (`/kix:close` when close called ship). Never review here to fix it.
+   branch range `<base>..HEAD`, and the rerun's gate lets a `chonk-review`
+   `finding` through. `<command>` as _Verdict_ defines it (`/kix:close` when
+   close called ship). Never review here to fix it.
 
 4. **Push and check**, in one call:
 
@@ -115,5 +124,7 @@ name without `origin/`.
   them.
 - Pushing without the "Ship" answer.
 - Shipping with a stale `diff-review` or open findings.
+- Shipping on a "ship" answer while `chonk-review` reads `finding`.
+- Showing a link to Chonk instead of running `chonk review`.
 - Hardcoding `main` instead of the detected default branch.
 - Force-pushing the default branch — never.

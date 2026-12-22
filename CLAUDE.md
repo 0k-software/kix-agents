@@ -100,7 +100,7 @@ make autofix   # prettier --write .
 make check     # prettier --check .  (the formatting gate)
 make test      # scripts/test-*.sh — rebase hook recorder, project-code,
                # preflight-checks, bead diff + session mark hook,
-               # title hook, autocommit hook guards, kix-chonk,
+               # title hook, autocommit hook guards,
                # no-bd-create-parent hook matcher,
                # all at once, each under its own sentinel GIT_DIR, by
                # scripts/test-git-env.sh
@@ -165,10 +165,10 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   last review, git-style — the beads this session wrote with bd, from its
   transcript, and their deps; `--html` also writes them as a page with the
   changed words highlighted, and the status call's `--diff-html` writes that
-  page when anything is unreviewed, plus a `chonk-url` Katapult link when Chonk
-  is set up; `kix-chonk`, which builds the `kix-chonk://` URL handler app
-  (`install`) that opens a work tree in Chonk, and which `preflight-checks`
-  asks whether it is `ready` and for the `uri`).
+  page when anything is unreviewed (without the commits when Chonk is there:
+  the skills run `chonk review` for those); its `chonk-review` row reads
+  Chonk's saved review of the work tree from Chonk's own database, which
+  `kix:ship`'s gate checks).
 - `claude-code/hooks/hooks.json` — plugin hooks, active in every session with
   the plugin enabled: `title-first-prompt.sh` (SessionStart, asks for
   `kix:title` after the first message), `bead-session-mark.sh` (SessionStart,
@@ -229,7 +229,7 @@ kix-agents ships a Claude Code marketplace + plugin — no application code:
   Prettier pass after autofix would add nothing), then `make test` **only
   when** `claude-code/skills/rebase/time-hook.sh`,
   `claude-code/bin/project-code`, `claude-code/bin/preflight-checks`,
-  `claude-code/bin/kix-chonk`, `claude-code/hooks/title-first-prompt.sh`,
+  `claude-code/hooks/title-first-prompt.sh`,
   `claude-code/hooks/bead-session-mark.sh`, `claude-code/hooks/autocommit.sh`,
   `claude-code/hooks/diff-link-gate.sh`,
   `claude-code/hooks/no-bd-create-parent.sh`, a `scripts/test-*.sh` or the

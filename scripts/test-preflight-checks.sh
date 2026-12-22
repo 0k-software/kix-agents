@@ -11,6 +11,9 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR \
   GIT_PREFIX GIT_ALTERNATE_OBJECT_DIRECTORIES
 
+# The real Chonk would add its review of the throwaway repos: keep it out.
+export KIX_CHONK_CLI=/nonexistent/chonk KIX_CHONK_DB=/nonexistent/chonk.db
+
 BIN=${PREFLIGHT_CHECKS_BIN:-"$(cd "$(dirname "$0")/.." && pwd)/claude-code/bin/preflight-checks"}
 failures=0
 
@@ -79,7 +82,8 @@ done
 check "findings-leftovers detail" "$(detail findings-leftovers)" "none open"
 check "open-checkboxes" "$(status open-checkboxes)" "skip"
 check "unreviewed-bead-changes" "$(status unreviewed-bead-changes)" "skip"
-check "line count" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" "17"
+check "chonk-review" "$(status chonk-review)" "skip"
+check "line count" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" "18"
 teardown
 
 echo "dirty tree"
@@ -219,7 +223,7 @@ printf -- '- [ ] a\n' >todo.md
 out=$("$BIN" --format pretty --no-fetch --session s1)
 check "header" "$(printf '%s\n' "$out" | sed -n 1p | tr -s ' ')" "| name | status | detail |"
 check "rule" "$(printf '%s\n' "$out" | sed -n 2p | tr -d ' |-')" ""
-check "rows" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" "19"
+check "rows" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" "20"
 check "every line one width" "$(printf '%s\n' "$out" | awk '{ print length }' | sort -u | wc -l | tr -d ' ')" "1"
 check "row" "$(printf '%s\n' "$out" | grep '^| default ' | tr -s ' ')" "| default | fact | origin/main |"
 check "finding row" "$(printf '%s\n' "$out" | grep '^| open-checkboxes ' | tr -s ' ')" "| open-checkboxes | never | no marker — todo.md:1 |"

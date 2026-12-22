@@ -9,15 +9,14 @@ The format is based on
 
 ### Added
 
-- `kix:preflight` and `kix:ship` offer an **Open in Chonk** link for the review
-  when Chonk is set up (kxa-jhey): Chonk.app's `chonk-cli`, `katapult` on PATH
-  and the small URL handler app `kix-chonk install` builds in `~/Applications`
-  (it owns `kix-chonk://` and runs `chonk-cli review`; no Hammerspoon needed).
-  A repo outside your trusted folders (`KIX_CHONK_ROOTS`, default
-  `~/Developer`) asks before it opens, since any web page can fire the link.
-  `preflight-checks --diff-html` then prints a `chonk-url` row, and the diff
-  page leaves the commits to Chonk: it shows only the bead changes, and isn't
-  written when there are none.
+- With Chonk installed (`chonk` on PATH), `kix:preflight` and `kix:ship` open
+  the review in Chonk themselves with `chonk review` — whenever a review is
+  needed, and again before every ship (kxa-jhey, kxa-d2mn). The session then
+  listens to Chonk (`chonk agent listen`) and answers your comments in their
+  threads. `preflight-checks` adds a `chonk-review` row, read from Chonk's own
+  database: `kix:ship` stops until Chonk's saved review covers HEAD and no
+  thread is unresolved. The diff page leaves the commits to Chonk: it shows
+  only the bead changes, and isn't written when there are none.
 
 ### Changed
 

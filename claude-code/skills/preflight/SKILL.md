@@ -77,8 +77,8 @@ every row and subcommand. What preflight uses:
 - `preflight-checks --no-fetch --format tsv [--diff-html <file> [--from <sha>]]`
   — the rows alone; with `--diff-html`, it also writes the diff page
   (_Verdict_) and adds a `diff-page` row (the file, else `-`) and a `diff-url`
-  row (its url in the user's shared folder, else `-`). When Chonk is set up
-  (below), it adds a `chonk-url` row too.
+  row (its url in the user's shared folder, else `-`). With Chonk (_Chonk_,
+  below), the page leaves the commits out.
 - `preflight-checks bd-mark review` and
   `preflight-checks diff [--from <sha>] [--html <file>]` — _Verdict_. `--html`
   writes the same as a page: the commits in full, and the changed words inside
@@ -86,15 +86,16 @@ every row and subcommand. What preflight uses:
 
 The rows, one `<name> <status> <detail>` line each:
 
-| Row                                                              | Status                                  | Says                                                                                                                                                                                    |
-| ---------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default`, `from`, `shortstat`, `markdown`, `fetch`              | fact                                    | `<base>` (e.g. `origin/main`), diff-review's last head, …                                                                                                                               |
-| `uncommitted-changes`                                            | pass · finding                          | uncommitted changes                                                                                                                                                                     |
-| `unlanded-commits`                                               | pass · finding · skip                   | commits not on `<base>`                                                                                                                                                                 |
-| `behind-default-branch`                                          | pass · finding · skip                   | `<base>` is not an ancestor of HEAD                                                                                                                                                     |
-| the seven checks, from `open-checkboxes` to `post-landing-steps` | fresh · stale · never · unknown · skip  | the check's marker against what the check reads                                                                                                                                         |
-| `findings-leftovers`                                             | pass · finding                          | open findings on this branch: their ids                                                                                                                                                 |
-| `unreviewed-bead-changes`                                        | pass · finding · stale · unknown · skip | beads this session wrote with bd, and their deps, changed since the user's last review: their ids; other sessions' changes only as a "not shown" count (all beads without a transcript) |
+| Row                                                              | Status                                  | Says                                                                                                                                                                                     |
+| ---------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default`, `from`, `shortstat`, `markdown`, `fetch`              | fact                                    | `<base>` (e.g. `origin/main`), diff-review's last head, …                                                                                                                                |
+| `uncommitted-changes`                                            | pass · finding                          | uncommitted changes                                                                                                                                                                      |
+| `unlanded-commits`                                               | pass · finding · skip                   | commits not on `<base>`                                                                                                                                                                  |
+| `behind-default-branch`                                          | pass · finding · skip                   | `<base>` is not an ancestor of HEAD                                                                                                                                                      |
+| the seven checks, from `open-checkboxes` to `post-landing-steps` | fresh · stale · never · unknown · skip  | the check's marker against what the check reads                                                                                                                                          |
+| `findings-leftovers`                                             | pass · finding                          | open findings on this branch: their ids                                                                                                                                                  |
+| `unreviewed-bead-changes`                                        | pass · finding · stale · unknown · skip | beads this session wrote with bd, and their deps, changed since the user's last review: their ids; other sessions' changes only as a "not shown" count (all beads without a transcript)  |
+| `chonk-review`                                                   | pass · finding · unknown · skip         | Chonk's saved review of this work tree and branch: against the default branch, of HEAD's tree, no unresolved thread; `unknown` when Chonk's database can't be read, `skip` without Chonk |
 
 A check is `fresh` when nothing it reads changed since its marker, `stale` with
 what changed, `never` without a marker, `unknown` when its marker can't tell
@@ -407,12 +408,10 @@ unreviewed bead change, the changed words highlighted — else `-`. When the use
 has a shared folder (`KIX_SHARE_DIR` and `KIX_SHARE_URL`, from the environment
 or `~/.config/kix/config`: a folder served to their own devices), the page goes
 there instead and the `diff-url` row is its url, else `-`. When the user has
-Chonk set up — Chonk.app's `chonk-cli`, `katapult` on PATH and the URL handler
-app `kix-chonk install` builds — a `chonk-url` row holds a link that opens the
-repo in Chonk, and the diff page leaves the commits out — Chonk shows them —,
-so it is written only for bead changes; without Chonk there is no such row.)
-Then print one line per finding with its result, read from that `findings`
-output (a finding it still returns is still open) —
+Chonk (`chonk-review` is not `skip`), the diff page leaves the commits out —
+Chonk shows them —, so it is written only for bead changes.) Then print one
+line per finding with its result, read from that `findings` output (a finding
+it still returns is still open) —
 ``6/9 `<file>:<line>` — <short summary>: <result>``, the result being fixed
 (with its commit), deferred (arrival link or task id), discarded — <reason>, or
 still open.
@@ -435,13 +434,26 @@ GitHub, print the range's `git log --oneline` and `git diff --stat` in the
 reply instead. Never open the app's diff pane (`mcp__ccd_view__show_pane`) — it
 fails more often than not — and never tell the user a keyboard shortcut.
 
-**Chonk.** When the latest `--diff-html` call printed a `chonk-url` row, put
-its link first, before the compare link and the diff page:
-`[Open in Chonk](<chonk-url>)`, followed by "in Chonk, pick `<default>` as the
-base to see the branch's changes." Keep the compare link too, and the diff page
-link when there is a page: the Chonk link only works on this Mac, they open on
-the phone. With Chonk the diff page holds only the bead changes, never the
-commits. No row, no Chonk link.
+**Chonk.** When `chonk-review` is not `skip`, Chonk is where the user reviews
+the commits. Whenever a verdict shows a diff, and whenever `kix:ship` asks for
+a review, run `chonk review "$(git rev-parse --show-toplevel)"` yourself — it
+opens the work tree in Chonk on this Mac; never a link to it — and put first,
+before the compare link and the diff page: "Opened in Chonk — pick `<default>`
+as the base, and save the review there when you're done." Keep the compare link
+too, and the diff page link when there is a page: they open on the phone. With
+Chonk the diff page holds only the bead changes, never the commits. Then listen
+(below).
+
+**Listening to Chonk.** Right after the session's first `chonk review`, start
+`chonk agent listen --name claude` with the Bash tool in the background
+(`run_in_background`) — one listener per session: never a second while one
+runs. Each time it exits, first run the `Next:` command on its last line in the
+background the same way, then act on the comments it printed: read the code, do
+what a comment asks (a fix is committed like any other), and answer each one in
+its thread with `chonk agent post --name claude` (JSON on stdin; see
+`chonk agent post --help`). The user reads the answers in Chonk: in the chat,
+one line only — e.g. "Answered 2 Chonk comments, fixed 1." A listener that
+fails (Chonk closed) starts again with the next `chonk review`.
 
 Read the rows from step 5's last call. When step 5 ran no job, read them in one
 call that also runs its discards:
@@ -458,7 +470,7 @@ page when a bead is unreviewed.
   step 1's commit of a dirty tree do not count: step 2 checked them. Link the
   diff page right away, on the reply's first lines, saying what it is:
   `[Diff page — the commits and bead changes to review](<url>)`, after the
-  Chonk link when there is one (_Chonk_, above). When `diff-url` is not `-`,
+  Chonk line when there is one (_Chonk_, above). When `diff-url` is not `-`,
   `<url>` is that url — it opens on every device of theirs, so publish nothing;
   with the built-in browser (`mcp__Claude_Browser__*`), also open it in a
   background tab: `tabs_create`, then `navigate` with its `tabId` (when
@@ -476,14 +488,13 @@ page when a bead is unreviewed.
   the user. Don't read the page (`cat`, Read) — it is for the user — and print
   no diff text: the page is the diff. The end of the turn (a question included)
   before the page is linked is held back by the `diff-link-gate.sh` hook, at
-  most twice. When `diff-page` is `-` with a `chonk-url` row (no bead changed),
-  the Chonk link is the review of the commits: link it as _Chonk_ says and
-  publish nothing. When `diff-page` is `-` without one (the beads DB can't be
-  read), show the diff of the step 5 commits (above) and name the items the Fix
-  jobs edited instead. Then say: "There were changes. Review them yourself —
-  skim the diff — and if they look like what you expect, rerun." Then ask the
-  rerun question (below). Those commits and items are not checked yet; the next
-  run checks them.
+  most twice. When `diff-page` is `-` with Chonk (no bead changed), Chonk is
+  the review of the commits: open it as _Chonk_ says and publish nothing. When
+  `diff-page` is `-` without Chonk (the beads DB can't be read), show the diff
+  of the step 5 commits (above) and name the items the Fix jobs edited instead.
+  Then say: "There were changes. Review them yourself — skim the diff — and if
+  they look like what you expect, rerun." Then ask the rerun question (below).
+  Those commits and items are not checked yet; the next run checks them.
 - **Open** — the `findings-leftovers` row reads `finding`: its detail lists the
   ids still open (left for **later**, or never decided). List what is still
   open, show the branch diff (above), then ask the rerun question (below) for

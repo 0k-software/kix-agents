@@ -12,6 +12,9 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR \
   GIT_PREFIX GIT_ALTERNATE_OBJECT_DIRECTORIES
 
+# The real Chonk would add its review of the throwaway repos: keep it out.
+export KIX_CHONK_CLI=/nonexistent/chonk KIX_CHONK_DB=/nonexistent/chonk.db
+
 BIN=${PREFLIGHT_CHECKS_BIN:-"$(cd "$(dirname "$0")/.." && pwd)/claude-code/bin/preflight-checks"}
 failures=0
 ORIG_PATH=$PATH

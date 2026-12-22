@@ -42,8 +42,6 @@ Facts (status "fact"):
              With a shared folder (below), the page goes in its
              preflight-diff/ instead, under FILE's name
   diff-url   with --diff-html: the page's url in the shared folder, else "-"
-  chonk-url  with --diff-html and Chonk (below): a Katapult link that opens
-             the repo's top-level work tree in Chonk; no row without Chonk
 
 Checkpoints (status pass | finding | fresh | stale | unknown | never | skip):
   uncommitted-changes    uncommitted changes
@@ -74,6 +72,12 @@ Checkpoints (status pass | finding | fresh | stale | unknown | never | skip):
                          the session's transcript, only the beads its bd
                          write commands touched and those a dependency links
                          to them count; the rest are a "not shown" count
+  chonk-review           Chonk's saved review (below) of this work tree and
+                         branch: pass when it is against the default branch,
+                         its reviewed tree is HEAD's and no thread is
+                         unresolved, finding with what is missing, unknown
+                         when Chonk's database can't be read, skip without
+                         Chonk
 
 Subcommands (the session store, kxa-102; JSON lines under
 <git common dir>/kix/checks/<session>/, append-only, read per branch):
@@ -120,9 +124,10 @@ Shared folder: KIX_SHARE_DIR, a folder something serves to the user's devices
 from the environment, else from KEY=value lines in
 ${XDG_CONFIG_HOME:-~/.config}/kix/config; both must be set to use it.
 
-Chonk: when `kix-chonk ready` holds (Chonk's chonk-cli and the URL handler
-app `kix-chonk install` builds; see `kix-chonk --help` for KIX_CHONK_APP and
-KIX_CHONK_CLI) and `katapult` is on PATH, --diff-html adds the chonk-url row.
+Chonk: present when its CLI runs (KIX_CHONK_CLI, default `chonk` on PATH).
+chonk-review reads Chonk's saved reviews from its database (KIX_CHONK_DB,
+default ~/Library/Application Support/Chonk/chonk.db), read-only; it is
+Chonk's internal storage, so a database it can't read is `unknown`.
 
 Exit 1 outside a git work tree, 0 otherwise — findings are output, not errors.
 EOF
@@ -1586,15 +1591,49 @@ share_config() {
   case $share_dir in "~"/*) share_dir=$HOME/${share_dir#"~/"} ;; esac
 }
 
-# Chonk: prints a Katapult link that opens the repo's top-level work tree in
-# Chonk, through kix-chonk's URL handler app; prints nothing and fails unless
-# `kix-chonk ready` (chonk-cli and the app installed) and katapult is on PATH.
-chonk_url() {
-  local kc top
-  kc="$(cd "$(dirname "$0")" && pwd)/kix-chonk"
-  [ -x "$kc" ] && "$kc" ready && command -v katapult >/dev/null 2>&1 || return 1
-  top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$top" ] || return 1
-  katapult "$("$kc" uri "$top")"
+# Chonk: present when its CLI (KIX_CHONK_CLI, default `chonk` on PATH) runs.
+chonk_cli=${KIX_CHONK_CLI:-chonk}
+chonk_present() { command -v "$chonk_cli" >/dev/null 2>&1; }
+
+# Chonk's saved review of this work tree and branch, read from its own
+# database (KIX_CHONK_DB): not an interface Chonk promises, so anything it
+# can't read is `unknown`. Reviewed means: a review against the default
+# branch whose reviewed tree is HEAD's, and no unresolved thread.
+cp_chonk_review() {
+  local db top q out reviewed threads
+  db=${KIX_CHONK_DB:-$HOME/Library/Application Support/Chonk/chonk.db}
+  if ! chonk_present; then
+    emit chonk-review skip "no Chonk"
+    return
+  fi
+  if ! command -v sqlite3 >/dev/null 2>&1 || [ ! -r "$db" ]; then
+    emit chonk-review unknown "can't read Chonk's database"
+    return
+  fi
+  top=$(git rev-parse --show-toplevel)
+  q=${top//\'/\'\'}
+  if ! out=$(sqlite3 -readonly -separator $'\t' "$db" "
+    SELECT 'review', coalesce(r.reviewed_tree, '')
+      FROM local_reviews r JOIN local_repositories p ON p.id = r.repository_id
+     WHERE p.path = '$q' AND r.branch = '$(cur_branch | sed "s/'/''/g")'
+       AND r.base_mode = 'default_branch';
+    SELECT 'threads', count(*)
+      FROM local_threads t JOIN local_repositories p ON p.id = t.repository_id
+     WHERE p.path = '$q' AND t.resolved_at IS NULL;" 2>/dev/null); then
+    emit chonk-review unknown "can't read Chonk's database"
+    return
+  fi
+  reviewed=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" { print $2 }')
+  threads=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "threads" { print $2 }')
+  if [ -z "$reviewed" ]; then
+    emit chonk-review finding "not reviewed in Chonk against the default branch"
+  elif [ "$reviewed" != "$(git rev-parse 'HEAD^{tree}' 2>/dev/null)" ]; then
+    emit chonk-review finding "Chonk's review doesn't cover HEAD"
+  elif [ "${threads:-0}" -gt 0 ]; then
+    emit chonk-review finding "$threads unresolved Chonk thread(s)"
+  else
+    emit chonk-review pass "reviewed $(short_sha "$(head_sha)")"
+  fi
 }
 
 # The page of `diff --html` into file $1: the commits $diff_from^..HEAD in
@@ -1852,6 +1891,7 @@ status_rows() {
   cp_post_landing_steps
   cp_findings_leftovers
   cp_unreviewed_bead_changes
+  cp_chonk_review
 }
 
 case $sub in
@@ -1884,15 +1924,13 @@ if [ -n "$diff_html" ]; then
     url="${share_url%/}/preflight-diff/$name"
   fi
   # With Chonk the code is reviewed there: the page keeps only the beads.
-  chonk=$(chonk_url) || chonk=""
-  [ -z "$chonk" ] || diff_from=""
+  ! chonk_present || diff_from=""
   if [ -n "$diff_from" ] || printf '%s' "$rows" | grep -qE $'^unreviewed-bead-changes\t(finding|stale)\t'; then
     write_diff_page "$diff_html" && page=$diff_html
   fi
   [ "$page" != - ] || url=-
   emit diff-page fact "$page"
   emit diff-url fact "$url"
-  [ -z "$chonk" ] || emit chonk-url fact "$chonk"
   if [ "$page" = - ]; then
     rm -f "$(store_dir)/diff-page"
   else

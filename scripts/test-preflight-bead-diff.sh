@@ -13,11 +13,11 @@ set -uo pipefail
 # a real DB.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR \
   GIT_PREFIX GIT_ALTERNATE_OBJECT_DIRECTORIES BEADS_DIR BEADS_DB \
-  KIX_SHARE_DIR KIX_SHARE_URL KIX_CHONK_CLI KIX_CHONK_APP
+  KIX_SHARE_DIR KIX_SHARE_URL
 
-# No real Chonk handler app: an installed one would turn on the chonk-url row
-# and take the commits out of every diff page.
-export KIX_CHONK_APP=/nonexistent/kix-chonk-test.app
+# No real Chonk: it would take the commits out of every diff page and read
+# its own database for the chonk-review row.
+export KIX_CHONK_CLI=/nonexistent/chonk KIX_CHONK_DB=/nonexistent/chonk.db
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN=${PREFLIGHT_CHECKS_BIN:-"$ROOT/claude-code/bin/preflight-checks"}
@@ -474,37 +474,55 @@ KIX_SHARE_DIR="$work/blocker/x" KIX_SHARE_URL=https://box.ts.net \
 check "folder can't be made: scratchpad page" "$(prow diff-page)|$(prow diff-url)" "fact/$work/p.html|fact/-"
 teardown
 
-echo "status call --diff-html: the Chonk link, only with chonk-cli, the handler app and katapult"
+echo "status call --diff-html: with Chonk the page leaves the commits out"
 setup
 echo "hello" >w.txt && git_q add -A && git_q commit -q -m w
-mkdir -p "$work/stubs"
-printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
-printf '#!/bin/sh\nprintf "https://k.test/#%%s\\n" "$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
-export KIX_CHONK_CLI="$work/chonk-cli" KIX_CHONK_APP="$work/Kix Chonk.app"
-chonk_rows() { PATH="$work/stubs:$PATH" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD "$@" >"$work/rows.tsv"; }
-chonk_rows
-check "no handler app: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
-check "no handler app: page with the code" "$(grep -c '<h2>Code (' "$work/p.html")" "1"
-mkdir -p "$KIX_CHONK_APP/Contents/Resources" && : >"$KIX_CHONK_APP/Contents/Resources/kix-chonk"
-chonk_rows
-top=$(git rev-parse --show-toplevel)
-check "katapult link" "$(prow chonk-url)" "fact/https://k.test/#$("$ROOT/claude-code/bin/kix-chonk" uri "$top")"
+printf '#!/bin/sh\nexit 0\n' >"$work/chonk" && chmod +x "$work/chonk"
+"$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
+check "no Chonk: page with the code" "$(prow diff-page)|$(grep -c '<h2>Code (' "$work/p.html")" "fact/$work/p.html|1"
+KIX_CHONK_CLI="$work/chonk" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
 check "with Chonk, --from alone writes no page" "$(prow diff-page)|$(prow diff-url)" "fact/-|fact/-"
-mkdir -p sub && (cd sub && chonk_rows)
-check "from a subfolder: the top-level work tree" "$(prow chonk-url)" "fact/https://k.test/#$("$ROOT/claude-code/bin/kix-chonk" uri "$top")"
-rm -f "$work/chonk-cli"
-chonk_rows
-check "no chonk-cli: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
-printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
-rm -f "$work/stubs/katapult"
-PATH="/usr/bin:/bin" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv" 2>/dev/null
-check "no katapult: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
-check "no katapult: diff rows still there" "$(grep -c '^diff-page' "$work/rows.tsv")" "1"
-printf '#!/bin/sh\necho "https://k.test/#$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
-PATH="$work/stubs:$PATH" "$BIN" --no-fetch --format tsv >"$work/rows.tsv"
-check "no --diff-html: no row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
-unset KIX_CHONK_CLI
-export KIX_CHONK_APP=/nonexistent/kix-chonk-test.app
+check "no link row" "$(grep -c '^chonk-url' "$work/rows.tsv")" "0"
+teardown
+
+echo "chonk-review: Chonk's saved review of the work tree"
+setup
+echo "hello" >w.txt && git_q add -A && git_q commit -q -m w
+printf '#!/bin/sh\nexit 0\n' >"$work/chonk" && chmod +x "$work/chonk"
+top=$(git rev-parse --show-toplevel)
+tree=$(git rev-parse 'HEAD^{tree}')
+db="$work/chonk.db"
+crow() { KIX_CHONK_CLI="$work/chonk" KIX_CHONK_DB="$db" "$BIN" --no-fetch --format tsv >"$work/rows.tsv"; prow chonk-review; }
+check "no Chonk: skip" "$(KIX_CHONK_DB="$db" "$BIN" --no-fetch --format tsv | awk -F'\t' '$1 == "chonk-review" { print $2 }')" "skip"
+check "no database: unknown" "$(crow)" "unknown/can't read Chonk's database"
+if command -v sqlite3 >/dev/null 2>&1; then
+  sqlite3 "$db" "
+    CREATE TABLE local_repositories (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, last_opened_at INTEGER);
+    CREATE TABLE local_reviews (id INTEGER PRIMARY KEY, repository_id INTEGER NOT NULL, branch TEXT NOT NULL,
+      base_mode TEXT NOT NULL, base_tree TEXT, reviewed_tree TEXT, updated_at INTEGER NOT NULL);
+    CREATE TABLE local_threads (id INTEGER PRIMARY KEY, repository_id INTEGER NOT NULL, source TEXT,
+      resolved_at INTEGER, created_at INTEGER NOT NULL);
+    INSERT INTO local_repositories VALUES (1, '$top', 0), (2, '$work/other', 0);"
+  check "no review: finding" "$(crow)" "finding/not reviewed in Chonk against the default branch"
+  sqlite3 "$db" "INSERT INTO local_reviews VALUES (1, 1, '$(git branch --show-current)', 'default_branch', NULL, NULL, 0);"
+  check "comments only: finding" "$(crow)" "finding/not reviewed in Chonk against the default branch"
+  sqlite3 "$db" "UPDATE local_reviews SET reviewed_tree = '$(git rev-parse 'HEAD~1^{tree}')';"
+  check "older tree: finding" "$(crow)" "finding/Chonk's review doesn't cover HEAD"
+  sqlite3 "$db" "UPDATE local_reviews SET reviewed_tree = '$tree', base_mode = 'other';"
+  check "other base: finding" "$(crow)" "finding/not reviewed in Chonk against the default branch"
+  sqlite3 "$db" "UPDATE local_reviews SET base_mode = 'default_branch', branch = 'feature';"
+  check "other branch: finding" "$(crow)" "finding/not reviewed in Chonk against the default branch"
+  sqlite3 "$db" "UPDATE local_reviews SET branch = '$(git branch --show-current)';"
+  check "reviewed: pass" "$(crow)" "pass/reviewed $(git rev-parse --short=7 HEAD)"
+  sqlite3 "$db" "INSERT INTO local_threads VALUES (1, 1, NULL, NULL, 0), (2, 1, NULL, 5, 0), (3, 2, NULL, NULL, 0);"
+  check "open thread: finding" "$(crow)" "finding/1 unresolved Chonk thread(s)"
+  sqlite3 "$db" "UPDATE local_threads SET resolved_at = 9;"
+  check "resolved: pass" "$(crow)" "pass/reviewed $(git rev-parse --short=7 HEAD)"
+  sqlite3 "$db" "DROP TABLE local_threads;"
+  check "other schema: unknown" "$(crow)" "unknown/can't read Chonk's database"
+else
+  echo "  skip: chonk-review database (no sqlite3)"
+fi
 teardown
 
 echo "status call --diff-html: a page for unreviewed bead changes"
@@ -516,11 +534,8 @@ if have_beads && setup_beads; then
   check "row" "$(prow diff-page)" "fact/$work/p.html"
   check "bead hunk" "$(grep -c "<div class=\"l h\">@@ $A · A · modified @@</div>" "$work/p.html")" "1"
   echo "hello" >w.txt && git_q add -A && git_q commit -q -m w
-  mkdir -p "$work/stubs" && printf '#!/bin/sh\nexit 0\n' >"$work/chonk-cli" && chmod +x "$work/chonk-cli"
-  printf '#!/bin/sh\necho "https://k.test/#$1"\n' >"$work/stubs/katapult" && chmod +x "$work/stubs/katapult"
-  mkdir -p "$work/app/Contents/Resources" && : >"$work/app/Contents/Resources/kix-chonk"
-  PATH="$work/stubs:$PATH" KIX_CHONK_APP="$work/app" KIX_CHONK_CLI="$work/chonk-cli" \
-    "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
+  printf '#!/bin/sh\nexit 0\n' >"$work/chonk" && chmod +x "$work/chonk"
+  KIX_CHONK_CLI="$work/chonk" "$BIN" --no-fetch --format tsv --diff-html "$work/p.html" --from HEAD >"$work/rows.tsv"
   check "with Chonk: beads, no code" "$(prow diff-page)|$(grep -c '<h2>Code (' "$work/p.html")|$(grep -c "@@ $A · A · modified @@" "$work/p.html")" "fact/$work/p.html|0|1"
   "$BIN" bd-mark review >/dev/null
   rm -f "$work/p.html"
