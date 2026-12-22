@@ -117,6 +117,11 @@ The format is based on
   (kxa-jit): a failed `make autofix` stops the commit, and `make check-prime`
   replaces the `make check` after it — about 1.5 s off every commit. A failing
   PRIME.md stamp check now stops the commit too.
+- `preflight-checks` spawns fewer processes per call (kxa-hmo6): the status
+  table runs about a third faster and `start` about twice as fast, from one git
+  call where three ran, cached reads that use no `cat`, one jq pass for every
+  check's marker, and range lines and git results shared between checks instead
+  of read again.
 - Main moving on no longer asks for a review (kxa-xsh). A rebase that carries
   every commit over with its patch unchanged keeps preflight's checks fresh;
   only a commit a conflict resolution rewrote stales them. Ship's gate and a

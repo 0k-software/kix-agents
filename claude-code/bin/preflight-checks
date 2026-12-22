@@ -211,11 +211,17 @@ command -v jq >/dev/null 2>&1 || {
 # Before the cd below: the check files live next to this script's plugin.
 checks_dir="$(cd "$(dirname "$0")/.." && pwd)/skills/preflight/checks"
 
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+# One git call for both. The common dir is read once: store_dir runs on almost
+# every read and write of the store.
+{
+  IFS= read -r top
+  IFS= read -r common_dir
+} <<<"$(git rev-parse --show-toplevel --path-format=absolute --git-common-dir 2>/dev/null)"
+[ -n "$top" ] && [ -n "$common_dir" ] || {
   echo "preflight-checks: not inside a git work tree" >&2
   exit 1
 }
-cd "$(git rev-parse --show-toplevel)" || exit 1
+cd "$top" || exit 1
 
 # --- per-call cache --------------------------------------------------------
 # One directory per call, so a value read inside a $(...) subshell is still
@@ -226,18 +232,26 @@ trap 'rm -rf "$cache_dir"' EXIT
 
 # cached KEY CMD...: CMD's output and exit status, run once per call.
 cached() {
-  local f="$cache_dir/$1"
+  local f="$cache_dir/$1" out rc
   shift
   if [ ! -f "$f.rc" ]; then
     "$@" >"$f"
     echo $? >"$f.rc"
   fi
-  cat "$f"
-  return "$(cat "$f.rc")"
+  # Builtin reads, not cat: this runs dozens of times per call, and every
+  # process spawned costs more than the read itself.
+  IFS= read -r -d '' out <"$f"
+  read -r rc <"$f.rc"
+  printf '%s' "$out"
+  return "$rc"
 }
 
 # Drops KEY after a write that changes it.
-uncache() { rm -f "$cache_dir/$1" "$cache_dir/$1.rc"; }
+uncache() {
+  rm -f "$cache_dir/$1" "$cache_dir/$1.rc"
+  # marker_of caches each check's slice of markers: drop those too.
+  [ "$1" != markers ] || rm -f "$cache_dir"/marker-*
+}
 
 rows=""
 auto_marked=""
@@ -323,6 +337,10 @@ default_ref() {
 # ("A\303\247\303\243o.md"), which names no file.
 touched_markdown() {
   local from=${1-$base}
+  cached "md-${from//[^A-Za-z0-9]/_}" touched_markdown_read "$from"
+}
+touched_markdown_read() {
+  local from=$1
   {
     [ -n "$from" ] && git -c core.quotePath=false diff --name-only "$from...HEAD" -- '*.md'
     git -c core.quotePath=false diff --name-only HEAD -- '*.md'
@@ -333,6 +351,7 @@ touched_markdown() {
 join() { paste -sd, - | sed 's/,/, /g'; }
 
 head_sha() { cached head git rev-parse HEAD 2>/dev/null; }
+unlanded_count() { cached unlanded git rev-list --count "$base..HEAD"; }
 porcelain() { cached porcelain git status --porcelain; }
 
 # --- session store (kxa-102) ----------------------------------------------
@@ -352,7 +371,7 @@ branch_name() {
 
 # Absolute; created on the first write, so a read never leaves a directory.
 store_dir() {
-  echo "$(git rev-parse --path-format=absolute --git-common-dir)/kix/checks/${session:-unknown}"
+  echo "$common_dir/kix/checks/${session:-unknown}"
 }
 
 # Unparseable lines (a write cut short) are skipped, never an error.
@@ -794,7 +813,7 @@ cp_unlanded_commits() {
     emit unlanded-commits skip "no default branch"
     return
   }
-  n=$(git rev-list --count "$base..HEAD")
+  n=$(unlanded_count)
   if [ "$n" = 0 ]; then
     emit unlanded-commits pass "all on $base"
   else
@@ -863,7 +882,21 @@ last_markers_read() {
 }
 
 # The latest marker line of a check on this branch, else empty.
-marker_of() { last_markers | jq -c --arg c "$1" '.[$c] // empty'; }
+# One jq pass splits them into a cache file per check; a check with no marker
+# gets none, and reads as empty.
+marker_of() {
+  [ -f "$cache_dir/marker-split" ] || split_markers
+  [ ! -f "$cache_dir/marker-$1" ] || cached "marker-$1" :
+}
+split_markers() {
+  local c v
+  last_markers | jq -r 'to_entries[] | "\(.key)\t\(.value | tojson)"' |
+    while IFS=$'\t' read -r c v; do
+      printf '%s\n' "$v" >"$cache_dir/marker-$c"
+      echo 0 >"$cache_dir/marker-$c.rc"
+    done
+  : >"$cache_dir/marker-split"
+}
 
 short_sha() { echo "${1:0:7}"; }
 
@@ -995,7 +1028,7 @@ cp_open_checkboxes() {
 
 cp_diff_review() {
   local n=1
-  [ -n "$base" ] && n=$(git rev-list --count "$base..HEAD")
+  [ -n "$base" ] && n=$(unlanded_count)
   if [ "$n" = 0 ] && [ -z "$(porcelain)" ]; then
     emit_marker diff-review "no changes"
   else
@@ -1042,7 +1075,7 @@ cp_findings_leftovers() {
 bead_db_dir() {
   local main name
   beads_repo && command -v dolt >/dev/null 2>&1 || return 1
-  main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+  main=$(dirname "$common_dir")
   name=$(jq -r '.dolt_database // empty' "$main/.beads/metadata.json" 2>/dev/null)
   [ -n "$name" ] && [ -d "$main/.beads/embeddeddolt/$name/.dolt" ] || return 1
   echo "$main/.beads/embeddeddolt/$name"
@@ -1691,21 +1724,25 @@ brief_checkboxes() {
     | "    " + tojson'
 }
 
+# The range and files since commit $1: checks that share a marker share them.
+brief_range() {
+  local out files n
+  out=$(git diff --shortstat "$1...HEAD" | sed 's/^ *//')
+  echo "- range: $(git rev-parse --short=7 "$1")...$(git rev-parse --short=7 HEAD) · ${out:-no committed changes}"
+  files=$(git -c core.quotePath=false diff --name-only "$1...HEAD")
+  n=$(printf '%s' "$files" | grep -c .)
+  [ "$n" -eq 0 ] || echo "- files: $(printf '%s\n' "$files" | head -n15 | join)$([ "$n" -le 15 ] || echo " (+$((n - 15)) more)")"
+}
+
 # A check's data lines: its range and files, the bead, the candidates, the bd
 # updates and the prompts since its marker, and its open findings. Pointers
 # and excerpts only, never a whole diff or transcript.
 brief_data() {
-  local c=$1 s=$2 m from files n b out tu tts runat
+  local c=$1 s=$2 m from n b out tu tts runat
   m=$(marker_of "$c")
   if watches_head "$c" && [ "$c" != open-checkboxes ]; then
     from=$(marker_from "$c")
-    if [ -n "$from" ]; then
-      out=$(git diff --shortstat "$from...HEAD" | sed 's/^ *//')
-      echo "- range: $(git rev-parse --short=7 "$from")...$(git rev-parse --short=7 HEAD) · ${out:-no committed changes}"
-      files=$(git -c core.quotePath=false diff --name-only "$from...HEAD")
-      n=$(printf '%s' "$files" | grep -c .)
-      [ "$n" -eq 0 ] || echo "- files: $(printf '%s\n' "$files" | head -n15 | join)$([ "$n" -le 15 ] || echo " (+$((n - 15)) more)")"
-    fi
+    [ -z "$from" ] || cached "range-${from//[^A-Za-z0-9]/_}" brief_range "$from"
     n=$(porcelain | grep -c .)
     [ "$n" -eq 0 ] || echo "- uncommitted: $n path(s)"
   fi
@@ -1723,9 +1760,9 @@ brief_data() {
     ;;
   esac
   if has_trigger "$c" conversation; then
-    tu=$(printf '%s' "$m" | jq -r '.turn.uuid // empty')
-    tts=$(printf '%s' "$m" | jq -r '.turn.ts // empty')
-    runat=$(printf '%s' "$m" | jq -r '.run // .at // empty')
+    # One jq for the three; \x1f, unlike a tab, keeps an empty field.
+    IFS=$'\x1f' read -r tu tts runat <<<"$(printf '%s' "$m" |
+      jq -r '[.turn.uuid // "", .turn.ts // "", .run // .at // ""] | join("\u001f")')"
     if [ "$s" = never ]; then
       echo "- conversation: the whole session"
     elif [ -z "$(transcript)" ] || [ -z "$tu$tts" ]; then
