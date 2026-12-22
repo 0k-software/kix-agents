@@ -113,10 +113,10 @@ The format is based on
 
 ### Changed
 
-- The pre-commit hook shipped by `kix:setup` runs Prettier once, not twice
-  (kxa-jit): a failed `make autofix` stops the commit, and `make check-prime`
-  replaces the `make check` after it — about 1.5 s off every commit. A failing
-  PRIME.md stamp check now stops the commit too.
+- The pre-commit hook shipped by `kix:setup` stops the commit when
+  `make autofix` fails (kxa-jit), say on a file Prettier cannot parse; it used
+  to go on to `make check`. kix-agents' own hook also drops that second
+  Prettier pass, about 1.5 s off every commit here.
 - `preflight-checks` spawns fewer processes per call (kxa-hmo6): the status
   table runs about a third faster and `start` about twice as fast, from one git
   call where three ran, cached reads that use no `cat`, one jq pass for every
