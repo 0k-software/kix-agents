@@ -101,6 +101,7 @@ make check     # prettier --check .  (the formatting gate)
 make test      # scripts/test-*.sh — rebase hook recorder, project-code,
                # preflight-checks, bead diff + session mark hook,
                # title hook, autocommit hook guards, kix-chonk,
+               # no-bd-create-parent hook matcher,
                # each run under a sentinel GIT_DIR by scripts/test-git-env.sh
 make all       # autofix && check
 make bump PART=patch|minor|major   # bump claude-code/.claude-plugin/plugin.json
