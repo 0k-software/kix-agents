@@ -224,8 +224,13 @@ copy_force kix/hooks/check-prime.sh   .kix/hooks/check-prime.sh
 # Only for repos that actually have a beads tracker: elsewhere the file is
 # inert, and it would still arm check-prime.sh against a repo that never reads
 # it (a later pin bump would then fail `make check` over an unused file).
+# --update flags a PRIME.md that differs from the shipped one: a change that
+# keeps the bd pin (kxa-13c's) never trips the stamp check.
 if [ -d .beads ]; then
-  copy_if_absent beads/PRIME.md .beads/PRIME.md || true
+  if ! copy_if_absent beads/PRIME.md .beads/PRIME.md \
+    && [ "$MODE" = update ] && ! cmp -s "$ASSETS_DIR/beads/PRIME.md" .beads/PRIME.md; then
+    needs_attention+=("merge $ASSETS_DIR/beads/PRIME.md into .beads/PRIME.md by hand — the repo's copy differs (an older kix one, or the repo's own edits)")
+  fi
 else
   note "no .beads tracker — skipped .beads/PRIME.md"
 fi

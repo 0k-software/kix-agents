@@ -105,6 +105,15 @@ check "exit status" "$?" "0"
 check "hook kept" "$(tail -1 "$r/.beads/hooks/pre-commit")" "# repo-only gate"
 check "merge flagged" "$(printf '%s' "$out" | grep -c 'merge .* into .beads/hooks/pre-commit by hand')" "1"
 
+echo "Kix repo with an edited PRIME.md: kept, merge flagged"
+r=$(kix_repo ownprime)
+echo '<!-- repo edit -->' >>"$r/.beads/PRIME.md"
+commit_all "$r" "own prime"
+out=$(cd "$r" && bash "$SETUP" --update 2>&1)
+check "exit status" "$?" "0"
+check "PRIME.md kept" "$(tail -1 "$r/.beads/PRIME.md")" "<!-- repo edit -->"
+check "merge flagged" "$(printf '%s' "$out" | grep -c 'merge .* into .beads/PRIME.md by hand')" "1"
+
 echo "second update run: nothing changes"
 r=$(kix_repo twice)
 setup "$r" --update
