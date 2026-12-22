@@ -66,7 +66,8 @@ session start; the session mode covers the current one.
 claude-code/                      ← Claude Code plugin (manifest + skills + …)
   .claude-plugin/plugin.json
   bin/                            ← on the Bash PATH while enabled (project-code)
-  hooks/hooks.json                ← plugin hooks (title prompt, Remote Control off)
+  hooks/hooks.json                ← plugin hooks (title prompt, Remote Control off,
+                                    bd create --parent block)
   skills/
   templates/
 docs/
