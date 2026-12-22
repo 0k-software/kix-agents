@@ -55,6 +55,11 @@ blocks 'FOO=1 bd create --title=x \
 blocks 'echo start
 bd create --title=x --parent=kxa-1'
 blocks 'bd create --title="a; b" --description="see --parent docs" --parent=kxa-1'
+blocks 'bd create --title=issue#1 --parent=kxa-1'
+blocks 'bd create --title="fix #12" --parent=kxa-1'
+blocks 'bd --db /x --actor y create --parent=k'
+blocks 'bd create --title=x # note
+bd create --title=y --parent=kxa-1'
 
 echo "allows everything else"
 allows 'bd create --title=x'
@@ -66,6 +71,9 @@ allows 'bd children kxa-1 && bd list --parent=kxa-1 --all'
 allows 'bd create --title="x" --description="never use --parent here"'
 allows "bd create --title='do not pass --parent=kxa-1'"
 allows 'bd create --title=x # --parent=kxa-1'
+allows '# bd create --title=x --parent=kxa-1'
+allows 'bd update kxa-1 --title new --parent=kxa-2'
+allows 'bd --db /x update kxa-1 --parent=kxa-2'
 allows 'bd create --title=x
 bd update kxa-1 --parent=kxa-2'
 allows 'bd create --title=x --parent='

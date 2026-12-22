@@ -19,11 +19,57 @@ except Exception:
 SEPARATORS = set("();<>|&\n`")
 
 
+SQ = "\x27"  # a single quote: this script sits inside single quotes
+# bd subcommands, so global flag values (bd --db <path> create) are skipped
+SUBCOMMANDS = set("""
+admin ado assign audit backup batch blocked bootstrap branch children close
+comment comments compact completion config context cook count create
+create-form defer delete dep diff doctor dolt duplicate duplicates edit epic
+export federation find-duplicates flatten forget formula gate gc github gitlab
+graph help history hooks human import info init init-safety jira kv label
+linear link lint list mail memories merge-slot metrics migrate mol new note
+notion onboard orphans ping preflight prime priority promote prune purge query
+quickstart ready recall recompute-blocked remember rename rename-prefix reopen
+repo restore rules search set-state setup ship show sql stale state status
+statuses supersede swarm tag todo types undefer update upgrade vc version
+where worktree
+""".split())
+
+
+def strip_comments(text):
+    """Drop shell comments: a # that starts a word, outside quotes, to the end
+    of its line. shlex alone also cuts at a # inside a word (issue#1)."""
+    out, quote, i = [], None, 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\" and quote == "\"" and i + 1 < len(text):
+                out.append(text[i:i + 2])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+        elif c == "\\" and i + 1 < len(text):
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        elif c in ("\"", SQ):
+            quote = c
+        elif c == "#" and (i == 0 or text[i - 1] in " \t\n;&|()"):
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def tokens(text):
-    lex = shlex.shlex(text.replace("\\\n", " "), posix=True,
+    lex = shlex.shlex(strip_comments(text.replace("\\\n", " ")), posix=True,
                       punctuation_chars="();<>|&\n`")
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
+    lex.commenters = ""
     return list(lex)
 
 
@@ -52,11 +98,10 @@ def creates_child(seg):
         if os.path.basename(tok) != "bd":
             continue
         rest = seg[i + 1:]
-        # the subcommand is the first word after bd that is not a flag, or
-        # the second when a global flag (--db <path>) took the first
-        words = [k for k, t in enumerate(rest) if not t.startswith("-")][:2]
-        sub = next((k for k in words if rest[k] in ("create", "new")), None)
-        if sub is None:
+        # the subcommand is the first word after bd that names one; words
+        # before it are global flag values (bd --db /x --actor y create)
+        sub = next((k for k, t in enumerate(rest) if t in SUBCOMMANDS), None)
+        if sub is None or rest[sub] not in ("create", "new"):
             continue
         args = rest[sub + 1:]
         for j, a in enumerate(args):
